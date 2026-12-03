@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
+import { useConfirm } from '../App';
 
 // Modal component for Add / Edit User
 function UserFormModal({ isOpen, onClose, onSubmit, initialData }) {
@@ -64,7 +65,7 @@ function UserFormModal({ isOpen, onClose, onSubmit, initialData }) {
             <select name="role" value={form.role} onChange={handleChange} className="w-full border rounded px-3 py-2">
               <option value="admin">ผู้ดูแลระบบ</option>
               <option value="staff">เจ้าหน้าที่พัสดุ</option>
-              <option value="technician">ช่างซ่อมบำรุง</option>
+              <option value="committee">คณะกรรมการตรวจสอบ</option>
               <option value="viewer">ผู้ใช้งานทั่วไป</option>
             </select>
           </div>
@@ -93,6 +94,7 @@ function UserFormModal({ isOpen, onClose, onSubmit, initialData }) {
 }
 
 export default function UserManagement() {
+  const { showConfirm } = useConfirm();
   const [users, setUsers] = useState([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editUser, setEditUser] = useState(null);
@@ -110,10 +112,18 @@ export default function UserManagement() {
     fetchUsers();
   }, []);
 
-  const handleDelete = async id => {
-    if (!window.confirm('ยืนยันการลบผู้ใช้?')) return;
-    await axios.delete(`http://localhost:5000/api/users/${id}`);
-    fetchUsers();
+  const handleDelete = (id) => {
+    showConfirm({
+      title: 'ยืนยันการลบผู้ใช้',
+      message: 'ยืนยันการลบผู้ใช้นี้ออกจากระบบ? การดำเนินการนี้ไม่สามารถเรียกคืนได้',
+      confirmText: 'ลบผู้ใช้',
+      cancelText: 'ยกเลิก',
+      type: 'danger',
+      onConfirm: async () => {
+        await axios.delete(`http://localhost:5000/api/users/${id}`);
+        fetchUsers();
+      }
+    });
   };
 
   const handleSubmit = async formData => {

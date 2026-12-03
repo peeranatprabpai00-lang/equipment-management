@@ -1,10 +1,87 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, createContext, useContext } from 'react';
 
 import { BrowserRouter as Router, Routes, Route, Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { QRCodeCanvas } from 'qrcode.react';
 import JsBarcode from 'jsbarcode';
 import axios from 'axios';
 import * as XLSX from 'xlsx';
+
+// =========================================================================
+// CONFIRMATION DIALOG MODAL SYSTEM (แทนที่ window.confirm แบบดั้งเดิม)
+// =========================================================================
+export const ConfirmContext = createContext({
+  showConfirm: () => {}
+});
+
+export const useConfirm = () => useContext(ConfirmContext);
+
+export function ConfirmModal({ isOpen, title, message, confirmText = 'ยืนยัน', cancelText = 'ยกเลิก', type = 'danger', onConfirm, onCancel }) {
+  if (!isOpen) return null;
+  const isDanger = type === 'danger';
+  const isWarning = type === 'warning';
+  const isSuccess = type === 'success';
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200 no-print">
+      <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden transform transition-all p-6 text-center">
+        {/* Icon */}
+        <div className={`mx-auto w-14 h-14 rounded-2xl flex items-center justify-center mb-4 ${
+          isDanger ? 'bg-rose-50 text-rose-600' :
+          isWarning ? 'bg-amber-50 text-amber-600' :
+          isSuccess ? 'bg-emerald-50 text-emerald-600' :
+          'bg-sky-50 text-[#005691]'
+        }`}>
+          {isDanger ? (
+            <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+          ) : isWarning ? (
+            <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+          ) : (
+            <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          )}
+        </div>
+
+        {/* Title */}
+        <h3 className="text-lg font-bold text-slate-800 mb-2 font-heading">
+          {title || 'ยืนยันการดำเนินการ'}
+        </h3>
+
+        {/* Message */}
+        <p className="text-xs text-slate-500 mb-6 leading-relaxed px-2">
+          {message}
+        </p>
+
+        {/* Buttons */}
+        <div className="flex items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition cursor-pointer"
+          >
+            {cancelText}
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-bold text-white transition shadow-sm cursor-pointer ${
+              isDanger ? 'bg-rose-600 hover:bg-rose-700 shadow-rose-200' :
+              isWarning ? 'bg-amber-600 hover:bg-amber-700 shadow-amber-200' :
+              isSuccess ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-200' :
+              'bg-[#005691] hover:bg-[#003B71] shadow-blue-200'
+            }`}
+          >
+            {confirmText}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // =========================================================================
 // PSU BRAND THEME CONSTANTS (มหาวิทยาลัยสงขลานครินทร์)
@@ -31,14 +108,14 @@ export const ROLE_DEFINITIONS = {
     description: 'จัดการข้อมูลครุภัณฑ์, ทำรายการยืม-คืน, แจ้งซ่อม และพิมพ์ป้ายบาร์โค้ด',
     permissions: ['จัดการครุภัณฑ์', 'ยืม-คืน', 'แจ้งซ่อม', 'พิมพ์ป้ายบาร์โค้ด']
   },
-  technician: {
-    key: 'technician',
-    label: 'ช่างซ่อมบำรุง (Technician)',
-    shortLabel: 'ช่างซ่อมบำรุง',
-    badgeColor: 'bg-amber-100 text-amber-800 border-amber-300',
-    icon: '🔧',
-    description: 'ดูรายการครุภัณฑ์, บันทึกการแจ้งซ่อม และปิดงานซ่อมพร้อมลงค่าใช้จ่าย',
-    permissions: ['ดูครุภัณฑ์', 'แจ้งซ่อมและปิดงานซ่อม']
+  committee: {
+    key: 'committee',
+    label: 'คณะกรรมการตรวจสอบ (Committee)',
+    shortLabel: 'คณะกรรมการตรวจสอบ',
+    badgeColor: 'bg-indigo-100 text-indigo-800 border-indigo-300',
+    icon: '📋',
+    description: 'ตรวจนับครุภัณฑ์ประจำปี ตรวจสอบสถานะ และดูข้อมูลทะเบียนครุภัณฑ์',
+    permissions: ['ตรวจนับครุภัณฑ์', 'ดูทะเบียนครุภัณฑ์', 'แจ้งซ่อมครุภัณฑ์']
   },
   viewer: {
     key: 'viewer',
@@ -51,9 +128,9 @@ export const ROLE_DEFINITIONS = {
   }
 };
 
-// Helper: สร้างรหัสครุภัณฑ์ (เริ่มต้นด้วยหมวดหมู่ + รหัสครุภัณฑ์ เช่น ITs001)
+// Helper: สร้างรหัสครุภัณฑ์ (รูปแบบ KYL-หมวดหมู่-เลขรัน-ปีงบประมาณ เช่น KYL-IT-006-2568)
 export function getAssetCode(eq) {
-  if (!eq) return 'ITs000';
+  if (!eq) return 'KYL-IT-000-2570';
   if (eq.code) return String(eq.code);
   let prefix = 'IT';
   if (eq.category) {
@@ -62,8 +139,29 @@ export function getAssetCode(eq) {
     else if (eq.category.toLowerCase().includes('สำนักงาน') || eq.category.toLowerCase().includes('office')) prefix = 'OFF';
     else if (eq.category.toLowerCase().includes('โสต') || eq.category.toLowerCase().includes('audio')) prefix = 'AV';
     else if (eq.category.toLowerCase().includes('เฟอร์นิเจอร์') || eq.category.toLowerCase().includes('furniture')) prefix = 'FUR';
+    else if (eq.category.toLowerCase().includes('ยานพาหนะ') || eq.category.toLowerCase().includes('ขนส่ง') || eq.category.toLowerCase().includes('vehicle')) prefix = 'VEH';
   }
-  return `${prefix}s${String(eq.id || 0).padStart(3, '0')}`;
+  const fy = String(eq.fiscal_year || '2570').trim() || '2570';
+  return `KYL-${prefix}-${String(eq.id || 0).padStart(3, '0')}-${fy}`;
+}
+
+// Helper: สร้างรหัสครุภัณฑ์ถัดไปที่ไม่ซ้ำ รูปแบบ KYL-{PREFIX}-{SEQ}-{YEAR}
+export function buildNextAssetCode(equipments = [], prefix = 'IT', fiscalYear = '2570') {
+  const cleanPrefix = String(prefix || 'IT').trim().toUpperCase();
+  const cleanYear = String(fiscalYear || '2570').trim() || '2570';
+  let num = 1;
+  while (true) {
+    const candidate = `KYL-${cleanPrefix}-${String(num).padStart(3, '0')}-${cleanYear}`;
+    const exists = equipments.some(eq => (eq.code || '').trim().toLowerCase() === candidate.toLowerCase());
+    if (!exists) return candidate;
+    num++;
+  }
+}
+
+// Helper: ตรวจสอบว่าครุภัณฑ์เป็นประเภทยานพาหนะ/รถหรือไม่ (สำหรับแสดงช่องหมายเลขป้ายทะเบียนรถ)
+export function isVehicleAsset(category = '', name = '') {
+  const text = `${category || ''} ${name || ''}`.toLowerCase();
+  return ['ยานพาหนะ', 'ขนส่ง', 'vehicle', 'รถยนต์', 'รถตู้', 'รถกระบะ', 'รถบรรทุก', 'รถจักรยานยนต์', 'รถพยาบาล', 'รถบัส'].some(k => text.includes(k));
 }
 
 // Helper: สร้างข้อความใน QR Code สำหรับตรวจสอบข้อมูล
@@ -158,9 +256,9 @@ export function AssetTag({
         <div className="flex items-center justify-between text-[10px] font-bold tracking-wider text-slate-800">
           <span className="flex items-center gap-1 overflow-hidden">
             <img src="/psu-logo.png" alt="PSU" className={`${isCompact ? 'h-4' : 'h-4.5'} w-auto object-contain inline shrink-0`} />
-            <span className="truncate max-w-[150px]">{orgName}</span>
+            <span className="truncate max-w-[125px]">{orgName}</span>
           </span>
-          <span className="font-mono text-[#002D62] font-extrabold shrink-0 ml-1">{assetCode}</span>
+          <span className={`font-mono text-[#002D62] font-extrabold shrink-0 ml-1 ${assetCode.length > 10 ? 'text-[9px]' : ''}`}>{assetCode}</span>
         </div>
         <h4 className={`font-extrabold text-[#002D62] leading-tight truncate mt-0.5 ${isCompact ? 'text-xs' : 'text-sm'}`} title={equipment.name}>
           {equipment.name}
@@ -190,9 +288,9 @@ export function AssetTag({
           <div className="flex flex-col items-center justify-center p-0.5 bg-white rounded border border-gray-200 overflow-hidden">
             <Barcode 
               value={assetCode} 
-              width={isCompact ? 1.0 : 1.15} 
+              width={assetCode.length > 10 ? (isCompact ? 0.85 : 0.95) : (isCompact ? 1.0 : 1.15)} 
               height={isCompact ? 26 : 34} 
-              fontSize={isCompact ? 8.5 : 9.5} 
+              fontSize={assetCode.length > 10 ? (isCompact ? 7.5 : 8.5) : (isCompact ? 8.5 : 9.5)} 
             />
             <span className="text-[8px] text-slate-600 mt-0.5 font-semibold">บาร์โค้ดครุภัณฑ์</span>
           </div>
@@ -226,16 +324,21 @@ function LoginPage({ onLoginSuccess, equipmentsCount = 1248 }) {
     setLoading(true);
     try {
       const res = await axios.post('http://localhost:5000/api/login', { username, password });
-      const userObj = res.data.user || {
-        username: res.data.username || username,
-        role: res.data.role || 'admin',
-        department: res.data.department || 'สำนักงานอธิการบดี ม.อ.',
-        full_name: res.data.full_name || 'เจ้าหน้าที่พัสดุ ม.อ.'
+      const sessionStart = res.data.session_started_at || new Date().toISOString();
+      const userObj = {
+        ...(res.data.user || {
+          username: res.data.username || username,
+          role: res.data.role || 'admin',
+          department: res.data.department || 'สำนักงานอธิการบดี ม.อ.',
+          full_name: res.data.full_name || 'เจ้าหน้าที่พัสดุ ม.อ.'
+        }),
+        session_started_at: sessionStart
       };
       const token = res.data.token || 'demo-token';
       localStorage.setItem('token', token);
       localStorage.setItem('username', userObj.username);
       localStorage.setItem('role', userObj.role || 'admin');
+      localStorage.setItem('session_started_at', sessionStart);
       localStorage.setItem('user_profile', JSON.stringify(userObj));
       onLoginSuccess(userObj);
     } catch (err) {
@@ -343,16 +446,17 @@ function Sidebar({ currentUser, onLogout, isOpen, onClose }) {
   const role = currentUser?.role || 'viewer';
   const isAdmin = role === 'admin';
   const isStaff = role === 'staff';
-  const isTechnician = role === 'technician';
+  const isCommittee = role === 'committee';
   const canManage = isAdmin || isStaff;
+  const canAudit = isAdmin || isStaff || isCommittee;
   const canRepair = true; // ทุกสิทธิ์รวมถึงผู้ใช้งานทั่วไป (Viewer) สามารถเข้าดูและส่งแจ้งซ่อมได้
 
   const menuWorkspace = [
     { to: '/', label: 'ภาพรวมระบบ', icon: '🔲' },
     { to: '/manage', label: 'ทะเบียนครุภัณฑ์', icon: '🗂️' },
-    ...(canManage ? [{ to: '/purchase', label: 'รายละเอียดการซื้อ', icon: '📑' }] : []),
-    ...(role !== 'viewer' ? [{ to: '/tags', label: 'ป้ายรหัส & บาร์โค้ด', icon: '🏷️' }] : []),
     ...(canManage ? [
+      { to: '/purchase', label: 'รายละเอียดการซื้อ', icon: '📑' },
+      { to: '/tags', label: 'ป้ายรหัส & บาร์โค้ด', icon: '🏷️' },
       { to: '/categories', label: 'หมวดหมู่ครุภัณฑ์', icon: '🗃️' },
       { to: '/departments', label: 'หน่วยงานและสถานที่', icon: '🏢' },
     ] : []),
@@ -364,10 +468,8 @@ function Sidebar({ currentUser, onLogout, isOpen, onClose }) {
       { to: '/transfer', label: 'โอนย้ายครุภัณฑ์ / คืน', icon: '🔄' },
     ] : []),
     { to: '/repairs', label: 'แจ้งซ่อม / ซ่อมบำรุง', icon: '🔧' },
-    ...(canManage ? [
-      { to: '/audit', label: 'ตรวจนับครุภัณฑ์', icon: '📋' },
-      { to: '/disposal', label: 'จำหน่ายครุภัณฑ์', icon: '🗑️' },
-    ] : []),
+    ...(canAudit ? [{ to: '/audit', label: 'ตรวจนับครุภัณฑ์', icon: '📋' }] : []),
+    ...(canManage ? [{ to: '/disposal', label: 'จำหน่ายครุภัณฑ์', icon: '🗑️' }] : []),
     ...(isAdmin ? [{ to: '/users', label: 'รายงานและผู้ใช้งาน', icon: '👥', highlight: true }] : [])
   ];
 
@@ -477,40 +579,104 @@ function Sidebar({ currentUser, onLogout, isOpen, onClose }) {
 // =========================================================================
 // 3. TOPBAR HEADER (Breadcrumbs, Search, Profile)
 // =========================================================================
-function Topbar({ currentUser, onLogout, onMenuToggle, equipments = [], repairs = [] }) {
+function Topbar({ currentUser, onLogout, onMenuToggle, equipments = [], repairs = [], logs = [], disposals = [] }) {
   const currentRoleInfo = ROLE_DEFINITIONS[currentUser?.role] || ROLE_DEFINITIONS.staff;
   const location = useLocation();
   const navigate = useNavigate();
   const [notifOpen, setNotifOpen] = useState(false);
 
-  const pendingRepairs = repairs.filter(r => (r.repair_status || r.status) !== 'ซ่อมเสร็จแล้ว');
+  const role = currentUser?.role || 'viewer';
+  const isCommittee = role === 'committee';
+  const isAdminOrStaff = role === 'admin' || role === 'staff';
+
+  const pendingRepairs = repairs.filter(r => (r.repair_status || r.status) !== 'ซ่อมเสร็จสิ้น' && (r.repair_status || r.status) !== 'ซ่อมเสร็จแล้ว');
   const missingEquipments = equipments.filter(e => e.status === 'สูญหาย');
   const repairEquipments = equipments.filter(e => e.status === 'ส่งซ่อม');
-  const disposalEquipments = equipments.filter(e => e.status === 'รอจำหน่าย');
+  const disposalPending = disposals.filter(d => d.disposal_status === 'รอจำหน่าย');
 
-  const notifications = [
-    ...missingEquipments.map(eq => ({
-      id: `missing-${eq.id}`,
+  // รายการยืมเกินกำหนด (มากกว่า 7 วัน หรือ เกิน return_date)
+  const now = new Date();
+  const overdueBorrows = logs.filter(l => {
+    if (l.status === 'คืนแล้ว') return false;
+    if (l.return_date) return new Date(l.return_date) < now;
+    if (l.borrow_date) {
+      const bDate = new Date(l.borrow_date);
+      const diffDays = (now - bDate) / (1000 * 60 * 60 * 24);
+      return diffDays > 7;
+    }
+    return false;
+  });
+
+  // ครุภัณฑ์ใกล้หมดประกัน (ภายใน 60 วัน)
+  const expiringWarranties = equipments.filter(eq => {
+    if (!eq.warranty_end_date) return false;
+    const wDate = new Date(eq.warranty_end_date);
+    const diffDays = (wDate - now) / (1000 * 60 * 60 * 24);
+    return diffDays >= 0 && diffDays <= 60;
+  });
+
+  // แยกการแจ้งเตือนตาม Role ผู้ใช้งาน
+  let notifications = [];
+
+  if (isCommittee) {
+    // สำหรับคณะกรรมการตรวจสอบ: แจ้งเตือนรายการครุภัณฑ์สูญหายหรือต้องตรวจสอบที่หน้าตรวจนับครุภัณฑ์
+    notifications = missingEquipments.map(eq => ({
+      id: `audit-missing-${eq.id}`,
       type: 'danger',
-      title: `ครุภัณฑ์สูญหาย: ${eq.name}`,
+      title: `รอตรวจสอบ (สูญหาย): ${eq.name}`,
       subtitle: `รหัส ${getAssetCode(eq)} • ${eq.location || '-'}`,
-      to: '/manage'
-    })),
-    ...pendingRepairs.map(r => ({
-      id: `repair-${r.id}`,
+      to: '/audit'
+    }));
+  } else if (isAdminOrStaff) {
+    // สำหรับผู้ดูแลระบบ และ พัสดุ: แจ้งเตือนงานบริหาร อนุมัติ ทวงคืน และประกัน
+    notifications = [
+      ...disposalPending.map(d => ({
+        id: `disp-appr-${d.id}`,
+        type: 'danger',
+        title: `รออนุมัติจำหน่าย: ${d.equipment_name || `ครุภัณฑ์ #${d.equipment_id}`}`,
+        subtitle: `เอกสาร ${d.doc_no || '-'} • วิธี: ${d.disposal_method || 'ขายทอดตลาด'}`,
+        to: '/disposal'
+      })),
+      ...overdueBorrows.map(l => ({
+        id: `overdue-${l.id}`,
+        type: 'warning',
+        title: `เกินกำหนดส่งคืน: [${l.equipment_code || '-'}] ${l.equipment_name}`,
+        subtitle: `ผู้ยืม: ${l.borrower_name}`,
+        to: '/transfer'
+      })),
+      ...expiringWarranties.map(eq => ({
+        id: `warranty-${eq.id}`,
+        type: 'info',
+        title: `ใกล้หมดประกัน (${new Date(eq.warranty_end_date).toLocaleDateString('th-TH')}): ${eq.name}`,
+        subtitle: `รหัส ${getAssetCode(eq)} • ${getAssetDepartment(eq)}`,
+        to: '/manage'
+      })),
+      ...missingEquipments.map(eq => ({
+        id: `missing-${eq.id}`,
+        type: 'danger',
+        title: `ครุภัณฑ์สูญหาย: ${eq.name}`,
+        subtitle: `รหัส ${getAssetCode(eq)} • ${eq.location || '-'}`,
+        to: '/manage'
+      })),
+      ...pendingRepairs.slice(0, 3).map(r => ({
+        id: `repair-${r.id}`,
+        type: 'warning',
+        title: `แจ้งซ่อมใหม่: ${r.equipment_name}`,
+        subtitle: `อาการ: ${r.issue_detail || 'รอช่างเข้าดำเนินการ'}`,
+        to: '/repairs'
+      }))
+    ];
+  } else {
+    // สำหรับผู้ใช้งานทั่วไป (Viewer): แจ้งเตือนรายการยืมที่ตนเกี่ยวข้อง หรือข้อมูลทั่วไป
+    notifications = overdueBorrows.map(l => ({
+      id: `overdue-${l.id}`,
       type: 'warning',
-      title: `แจ้งซ่อมค้าง: ${r.equipment_name || `รหัส #${r.equipment_id}`}`,
-      subtitle: `${r.issue || 'รอตรวจสอบ'} (${r.repair_status || 'รอดำเนินการ'})`,
-      to: '/repairs'
-    })),
-    ...disposalEquipments.map(eq => ({
-      id: `disposal-${eq.id}`,
-      type: 'info',
-      title: `รอจำหน่าย: ${eq.name}`,
-      subtitle: `รหัส ${getAssetCode(eq)}`,
-      to: currentUser?.role === 'admin' || currentUser?.role === 'staff' ? '/disposal' : '/manage'
-    }))
-  ];
+      title: `รายการยืมที่ถึงกำหนดคืน: ${l.equipment_name}`,
+      subtitle: `ผู้ยืม: ${l.borrower_name}`,
+      to: '/manage'
+    }));
+  }
+
   const totalAlerts = notifications.length;
 
   const BREADCRUMB_MAP = {
@@ -637,102 +803,20 @@ function Topbar({ currentUser, onLogout, onMenuToggle, equipments = [], repairs 
 }
 
 // =========================================================================
-// Helper: เลือกทะเบียนรถจัดส่งแยกตามปีงบประมาณ (+ เพิ่มรถใหม่ในปีงบนี้ได้ทันที)
-// =========================================================================
-function DeliveryTruckSelect({ fiscalYear, value, onChange, deliveryTrucks = [], onTruckAdded, disabled = false }) {
-  const [addingNew, setAddingNew] = useState(false);
-  const [newPlate, setNewPlate] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  const yearStr = String(fiscalYear || '2570');
-  const yearTrucks = deliveryTrucks.filter(t => String(t.fiscal_year) === yearStr);
-  const plateOptions = Array.from(new Set([
-    ...yearTrucks.map(t => t.license_plate),
-    ...(value && value !== '-' ? [value] : [])
-  ])).filter(Boolean);
-
-  const handleAddTruck = async () => {
-    const clean = newPlate.trim();
-    if (!clean) return;
-    setSaving(true);
-    try {
-      await axios.post('http://localhost:5000/api/delivery-trucks', {
-        fiscal_year: yearStr,
-        license_plate: clean
-      });
-      onChange(clean);
-      setNewPlate('');
-      setAddingNew(false);
-      if (onTruckAdded) await onTruckAdded();
-    } catch (err) {
-      alert('ไม่สามารถเพิ่มทะเบียนรถได้');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="space-y-1.5">
-      <div className="flex gap-1.5">
-        <select
-          disabled={disabled}
-          value={value || ''}
-          onChange={e => onChange(e.target.value)}
-          className="flex-1 border border-slate-300 rounded-xl p-2 text-xs bg-white outline-none focus:ring-2 focus:ring-[#005691] disabled:bg-slate-50"
-        >
-          <option value="">-- ไม่ระบุ / เลือกรถปีงบ {yearStr} --</option>
-          {plateOptions.map(p => (
-            <option key={p} value={p}>🚚 {p} (ปีงบ {yearStr})</option>
-          ))}
-        </select>
-        {!disabled && (
-          <button
-            type="button"
-            onClick={() => setAddingNew(v => !v)}
-            className="px-2.5 py-1.5 bg-sky-50 hover:bg-sky-100 text-[#005691] border border-sky-200 rounded-xl text-[11px] font-bold whitespace-nowrap cursor-pointer"
-            title={`เพิ่มรถส่งของใหม่สำหรับปีงบประมาณ ${yearStr}`}
-          >
-            {addingNew ? 'ยกเลิก' : '+ เพิ่มรถ'}
-          </button>
-        )}
-      </div>
-      {!disabled && addingNew && (
-        <div className="flex gap-1.5 items-center bg-slate-50 p-2 rounded-xl border border-slate-200">
-          <input
-            type="text"
-            value={newPlate}
-            onChange={e => setNewPlate(e.target.value)}
-            placeholder={`ทะเบียนรถใหม่ (ปีงบ ${yearStr}) เช่น กข 1234`}
-            className="flex-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white outline-none focus:ring-1 focus:ring-[#005691]"
-          />
-          <button
-            type="button"
-            disabled={saving || !newPlate.trim()}
-            onClick={handleAddTruck}
-            className="px-3 py-1.5 bg-[#005691] hover:bg-[#003B71] text-white rounded-lg text-[11px] font-bold cursor-pointer disabled:opacity-50"
-          >
-            {saving ? '...' : 'บันทึก'}
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// =========================================================================
 // 4. หน้าจัดการทะเบียนครุภัณฑ์ (ASSET REGISTRY) - ตรงตามภาพ Image 1
 // =========================================================================
-function Management({ equipments, categoriesData = [], departmentsData = [], deliveryTrucks = [], fetchAllData, onOpenSingleTag, onOpenBatchPrint, onOpenImport, currentUser, allowAdd = false }) {
+function Management({ equipments, categoriesData = [], departmentsData = [], fetchAllData, onOpenSingleTag, onOpenBatchPrint, onOpenImport, currentUser, allowAdd = false }) {
+  const { showConfirm } = useConfirm();
   const location = useLocation();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('ทั้งหมด');
   const [categoryFilter, setCategoryFilter] = useState('ทั้งหมด');
   const [departmentFilter, setDepartmentFilter] = useState('ทั้งหมด');
   const [selectedIds, setSelectedIds] = useState([]);
-  const [activeTab, setActiveTab] = useState('all'); // 'all', 'available', 'repair', 'disposal'
+  const [activeTab, setActiveTab] = useState('all'); // 'all', 'available', 'repair', 'disposal', 'missing', 'disposed'
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(50);
 
   // Sync searchTerm with URL query param ?search=
   useEffect(() => {
@@ -808,7 +892,7 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
       details: eq.details || '',
       brand: eq.brand || '',
       serial_no: eq.serial_no || '',
-      license_plate: eq.license_plate || '-',
+      license_plate: (eq.license_plate && eq.license_plate !== '-') ? eq.license_plate : '',
       price: getAssetPrice(eq),
       shipping_cost: parseFloat(eq.shipping_cost) || 0,
       installation_cost: parseFloat(eq.installation_cost) || 0,
@@ -849,6 +933,14 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
       return;
     }
     if (!detailEq) return;
+
+    // เช็ก id ซ้ำก่อนบันทึก
+    const newCode = (detailForm.code || '').trim();
+    if (newCode && equipments.some(eq => eq.id !== detailEq.id && (eq.code || '').trim().toLowerCase() === newCode.toLowerCase())) {
+      alert(`รหัสครุภัณฑ์ "${newCode}" มีอยู่ในระบบแล้ว กรุณาใช้รหัสอื่นเพื่อป้องกันการใช้รหัสซ้ำ`);
+      return;
+    }
+
     try {
       const payload = {
         ...detailForm,
@@ -858,7 +950,7 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
       setDetailEq(null);
       fetchAllData();
     } catch (err) {
-      alert('เกิดข้อผิดพลาดในการบันทึกข้อมูลครุภัณฑ์');
+      alert(err.response?.data?.error || 'เกิดข้อผิดพลาดในการบันทึกข้อมูลครุภัณฑ์');
     }
   };
 
@@ -866,18 +958,25 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
   const canManage = currentUser?.role === 'admin' || currentUser?.role === 'staff';
   const canPrintTags = currentUser?.role !== 'viewer';
 
-  // Tab counts
-  const totalCount = equipments.length;
+  // Tab counts (ซ่อนรายการที่ "จำหน่ายแล้ว" เป็นค่าเริ่มต้น)
+  const activeEquipmentsList = equipments.filter(eq => eq.status !== 'จำหน่ายแล้ว');
+  const totalActiveCount = activeEquipmentsList.length;
   const availableCount = equipments.filter(eq => eq.status === 'พร้อมใช้งาน').length;
   const repairCount = equipments.filter(eq => eq.status === 'ส่งซ่อม').length;
   const disposalCount = equipments.filter(eq => eq.status === 'กำลังถูกยืม' || eq.status === 'รอจำหน่าย').length;
   const missingCount = equipments.filter(eq => eq.status === 'สูญหาย').length;
+  const disposedCount = equipments.filter(eq => eq.status === 'จำหน่ายแล้ว').length;
 
   const handleCreateAsset = async (e) => {
     e.preventDefault();
     try {
-      const nextSeq = String(equipments.length + 1).padStart(3, '0');
-      const finalCode = (addForm.customCode || '').trim() || `${addForm.categoryCode}s${nextSeq}`;
+      const finalCode = (addForm.customCode || '').trim() || buildNextAssetCode(equipments, addForm.categoryCode, addForm.fiscal_year || '2570');
+
+      // เช็ก id ซ้ำก่อนบันทึก
+      if (equipments.some(eq => (eq.code || '').trim().toLowerCase() === finalCode.toLowerCase())) {
+        alert(`รหัสครุภัณฑ์ "${finalCode}" มีอยู่ในระบบแล้ว กรุณาเปลี่ยนรหัสหรือใช้รหัสอื่นเพื่อป้องกันการใช้รหัสซ้ำ`);
+        return;
+      }
 
       await axios.post('http://localhost:5000/api/equipments', {
         code: finalCode,
@@ -900,25 +999,33 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
       });
       fetchAllData();
     } catch (err) {
-      alert('เกิดข้อผิดพลาดในการเพิ่มครุภัณฑ์');
+      alert(err.response?.data?.error || 'เกิดข้อผิดพลาดในการเพิ่มครุภัณฑ์');
     }
   };
 
-  const handleDelete = async (id) => {
+  const handleDelete = (id) => {
     if (!isAdmin) {
       alert('คุณไม่มีสิทธิ์ในการลบครุภัณฑ์ (สงวนสิทธิ์เฉพาะผู้ดูแลระบบ Admin เท่านั้น)');
       return;
     }
-    if (window.confirm('ยืนยันการลบครุภัณฑ์ชิ้นนี้ออกจากระบบ ม.อ.?')) {
-      try {
-        await axios.delete(`http://localhost:5000/api/equipments/${id}`, {
-          headers: { 'x-user-role': currentUser?.role || '' }
-        });
-        fetchAllData();
-      } catch (err) {
-        alert(err.response?.data?.error || 'เกิดข้อผิดพลาดในการลบข้อมูล');
+    const targetEq = equipments.find(e => e.id === id);
+    showConfirm({
+      title: 'ยืนยันการลบครุภัณฑ์',
+      message: `คุณแน่ใจหรือไม่ว่าต้องการลบครุภัณฑ์ "${targetEq ? targetEq.name : id}" ออกจากระบบ ม.อ.? การดำเนินการนี้ไม่สามารถเรียกคืนได้`,
+      confirmText: 'ลบครุภัณฑ์',
+      cancelText: 'ยกเลิก',
+      type: 'danger',
+      onConfirm: async () => {
+        try {
+          await axios.delete(`http://localhost:5000/api/equipments/${id}`, {
+            headers: { 'x-user-role': currentUser?.role || '' }
+          });
+          fetchAllData();
+        } catch (err) {
+          alert(err.response?.data?.error || 'เกิดข้อผิดพลาดในการลบข้อมูล');
+        }
       }
-    }
+    });
   };
 
   const handleExportCSV = () => {
@@ -942,12 +1049,14 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
                           (eq.category || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
                           assetCode.includes(searchTerm.toLowerCase());
     
-    // Status Tab Filter
+    // Status Tab Filter (ซ่อนรายการที่ "จำหน่ายแล้ว" เป็นค่าเริ่มต้น)
     let matchesTab = true;
-    if (activeTab === 'available') matchesTab = eq.status === 'พร้อมใช้งาน';
+    if (activeTab === 'all') matchesTab = eq.status !== 'จำหน่ายแล้ว';
+    else if (activeTab === 'available') matchesTab = eq.status === 'พร้อมใช้งาน';
     else if (activeTab === 'repair') matchesTab = eq.status === 'ส่งซ่อม';
     else if (activeTab === 'disposal') matchesTab = eq.status === 'กำลังถูกยืม' || eq.status === 'รอจำหน่าย';
     else if (activeTab === 'missing') matchesTab = eq.status === 'สูญหาย';
+    else if (activeTab === 'disposed') matchesTab = eq.status === 'จำหน่ายแล้ว';
 
     // Dropdown Filters
     const matchesStatus = statusFilter === 'ทั้งหมด' || eq.status === statusFilter;
@@ -1047,23 +1156,23 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
         </div>
       </div>
 
-      {/* Tabs ตัวกรองสถานะหลัก (ตามแบบ Image 1) */}
-      <div className="border-b border-slate-200 flex gap-8 text-xs font-semibold">
+      {/* Tabs ตัวกรองสถานะหลัก (ตามแบบ Image 1 - ซ่อนจำหน่ายแล้วเป็นค่าเริ่มต้น) */}
+      <div className="border-b border-slate-200 flex gap-8 text-xs font-semibold overflow-x-auto">
         <button 
           onClick={() => setActiveTab('all')}
-          className={`pb-3 transition flex items-center gap-1.5 cursor-pointer ${
+          className={`pb-3 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
             activeTab === 'all' 
               ? 'text-[#005691] border-b-2 border-[#005691] font-bold' 
               : 'text-slate-500 hover:text-slate-800'
           }`}
         >
           <span>ทั้งหมด</span>
-          <span className="text-slate-400 font-normal">({totalCount})</span>
+          <span className="text-slate-400 font-normal">({totalActiveCount})</span>
         </button>
 
         <button 
           onClick={() => setActiveTab('available')}
-          className={`pb-3 transition flex items-center gap-1.5 cursor-pointer ${
+          className={`pb-3 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
             activeTab === 'available' 
               ? 'text-[#005691] border-b-2 border-[#005691] font-bold' 
               : 'text-slate-500 hover:text-slate-800'
@@ -1075,7 +1184,7 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
 
         <button 
           onClick={() => setActiveTab('repair')}
-          className={`pb-3 transition flex items-center gap-1.5 cursor-pointer ${
+          className={`pb-3 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
             activeTab === 'repair' 
               ? 'text-[#005691] border-b-2 border-[#005691] font-bold' 
               : 'text-slate-500 hover:text-slate-800'
@@ -1087,7 +1196,7 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
 
         <button 
           onClick={() => setActiveTab('disposal')}
-          className={`pb-3 transition flex items-center gap-1.5 cursor-pointer ${
+          className={`pb-3 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
             activeTab === 'disposal' 
               ? 'text-[#005691] border-b-2 border-[#005691] font-bold' 
               : 'text-slate-500 hover:text-slate-800'
@@ -1099,7 +1208,7 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
 
         <button 
           onClick={() => setActiveTab('missing')}
-          className={`pb-3 transition flex items-center gap-1.5 cursor-pointer ${
+          className={`pb-3 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
             activeTab === 'missing' 
               ? 'text-red-600 border-b-2 border-red-600 font-bold' 
               : 'text-slate-500 hover:text-red-600'
@@ -1107,6 +1216,18 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
         >
           <span>สูญหาย</span>
           <span className={`font-normal ${missingCount > 0 ? 'text-red-500 font-bold' : 'text-slate-400'}`}>({missingCount})</span>
+        </button>
+
+        <button 
+          onClick={() => setActiveTab('disposed')}
+          className={`pb-3 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+            activeTab === 'disposed' 
+              ? 'text-rose-600 border-b-2 border-rose-600 font-bold' 
+              : 'text-slate-500 hover:text-rose-600'
+          }`}
+        >
+          <span>จำหน่ายแล้ว</span>
+          <span className={`font-normal ${disposedCount > 0 ? 'text-rose-600 font-bold' : 'text-slate-400'}`}>({disposedCount})</span>
         </button>
       </div>
 
@@ -1263,7 +1384,7 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
 
                     {/* สถานะ */}
                     <td className="px-4 py-3.5 whitespace-nowrap">
-                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 ${
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap ${
                         eq.status === 'พร้อมใช้งาน' 
                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
                         eq.status === 'ส่งซ่อม' 
@@ -1272,10 +1393,12 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
                           ? 'bg-red-50 text-red-700 border border-red-200 font-bold' :
                         eq.status === 'กำลังถูกยืม'
                           ? 'bg-sky-50 text-sky-700 border border-sky-200' :
+                        eq.status === 'จำหน่ายแล้ว'
+                          ? 'bg-rose-50 text-rose-700 border border-rose-200' :
                         'bg-slate-100 text-slate-600 border border-slate-200'
                       }`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${
-                          eq.status === 'พร้อมใช้งาน' ? 'bg-emerald-500' : eq.status === 'ส่งซ่อม' ? 'bg-amber-500' : eq.status === 'สูญหาย' ? 'bg-red-500' : eq.status === 'กำลังถูกยืม' ? 'bg-sky-500' : 'bg-slate-400'
+                          eq.status === 'พร้อมใช้งาน' ? 'bg-emerald-500' : eq.status === 'ส่งซ่อม' ? 'bg-amber-500' : eq.status === 'สูญหาย' ? 'bg-red-500' : eq.status === 'กำลังถูกยืม' ? 'bg-sky-500' : eq.status === 'จำหน่ายแล้ว' ? 'bg-rose-500' : 'bg-slate-400'
                         }`}></span>
                         <span>{eq.status}</span>
                       </span>
@@ -1283,7 +1406,7 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
 
                     {/* จำนวนการซ่อม */}
                     <td className="px-4 py-3.5 text-center whitespace-nowrap">
-                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-bold whitespace-nowrap ${
                         (eq.repair_count || 0) > 0 
                           ? 'bg-amber-50 text-amber-700 border border-amber-200' 
                           : 'bg-slate-50 text-slate-400 border border-slate-200'
@@ -1292,21 +1415,25 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
                       </span>
                     </td>
 
-                    {/* ป้ายรหัส QR & Barcode (ซ่อนสำหรับผู้ใช้งานทั่วไป Viewer) */}
+                    {/* ป้ายรหัส QR & Barcode (ซ่อนสำหรับผู้ใช้งานทั่วไป Viewer และปิดสำหรับรายการจำหน่ายแล้ว) */}
                     {canPrintTags && (
                       <td className="px-4 py-3.5 text-center whitespace-nowrap">
-                        <button 
-                          onClick={() => onOpenSingleTag(eq)} 
-                          className="bg-sky-50 hover:bg-sky-100 text-[#005691] font-semibold px-2.5 py-1.5 rounded-lg border border-sky-200 transition text-[11px] flex items-center gap-1 mx-auto cursor-pointer"
-                          title="ดูป้ายทะเบียนครุภัณฑ์พร้อม QR Code และ Barcode"
-                        >
-                          <span>🏷️</span>
-                          <span>ป้ายรหัส & พิมพ์</span>
-                        </button>
+                        {eq.status === 'จำหน่ายแล้ว' ? (
+                          <span className="text-[11px] text-slate-300">-</span>
+                        ) : (
+                          <button 
+                            onClick={() => onOpenSingleTag(eq)} 
+                            className="bg-sky-50 hover:bg-sky-100 text-[#005691] font-semibold px-2.5 py-1.5 rounded-lg border border-sky-200 transition text-[11px] flex items-center gap-1 mx-auto cursor-pointer"
+                            title="ดูป้ายทะเบียนครุภัณฑ์พร้อม QR Code และ Barcode"
+                          >
+                            <span>🏷️</span>
+                            <span>ป้ายรหัส & พิมพ์</span>
+                          </button>
+                        )}
                       </td>
                     )}
 
-                    {/* จัดการ */}
+                    {/* จัดการ (เมื่อจำหน่ายแล้ว เหลือเพียงปุ่มดูรายละเอียด) */}
                     <td className="px-4 py-3.5 text-center whitespace-nowrap text-slate-400 relative">
                       <div className="inline-flex items-center gap-1">
                         <button
@@ -1315,16 +1442,18 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
                         >
                           👁️ ดูรายละเอียด
                         </button>
-                        <button 
-                          onClick={() => setActionMenuId(actionMenuId === eq.id ? null : eq.id)}
-                          className="p-1 hover:text-slate-700 rounded transition cursor-pointer text-sm font-bold"
-                          title="ตัวเลือกเพิ่มเติม"
-                        >
-                          •••
-                        </button>
+                        {eq.status !== 'จำหน่ายแล้ว' && (
+                          <button 
+                            onClick={() => setActionMenuId(actionMenuId === eq.id ? null : eq.id)}
+                            className="p-1 hover:text-slate-700 rounded transition cursor-pointer text-sm font-bold"
+                            title="ตัวเลือกเพิ่มเติม"
+                          >
+                            •••
+                          </button>
+                        )}
                       </div>
 
-                      {actionMenuId === eq.id && (
+                      {actionMenuId === eq.id && eq.status !== 'จำหน่ายแล้ว' && (
                         <div className="absolute right-4 mt-1 w-36 bg-white border border-slate-200 rounded-xl shadow-xl py-1 text-xs text-left z-20">
                           {canManage && (
                             <button 
@@ -1499,7 +1628,7 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
                 <div className="flex items-center justify-between pt-1 text-[11px] bg-white p-2 rounded-lg border border-slate-200">
                   <span className="text-slate-600">รหัสครุภัณฑ์ที่จะได้รับ:</span>
                   <span className="font-mono font-extrabold text-sm text-[#005691] px-2 py-0.5 rounded bg-sky-50 border border-sky-200">
-                    {(addForm.customCode || '').trim() || `${addForm.categoryCode}s${String(equipments.length + 1).padStart(3, '0')}`}
+                    {(addForm.customCode || '').trim() || buildNextAssetCode(equipments, addForm.categoryCode, addForm.fiscal_year || '2570')}
                   </span>
                 </div>
               </div>
@@ -1667,23 +1796,31 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                {!isEditingDetail && (
-                  <Link
-                    to="/repairs"
-                    onClick={() => setDetailEq(null)}
-                    className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer flex items-center gap-1"
-                  >
-                    <span>🔧</span> ส่งแจ้งซ่อม
-                  </Link>
-                )}
-                {!isEditingDetail && canManage && (
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingDetail(true)}
-                    className="bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer"
-                  >
-                    ✏️ แก้ไขข้อมูล
-                  </button>
+                {detailEq?.status === 'จำหน่ายแล้ว' ? (
+                  <span className="bg-rose-900/60 text-rose-200 text-xs font-bold px-3 py-1.5 rounded-lg border border-rose-700/50 flex items-center gap-1.5">
+                    <span>🛑</span> จำหน่ายแล้ว (โหมดดูประวัติย้อนหลัง)
+                  </span>
+                ) : (
+                  <>
+                    {!isEditingDetail && (
+                      <Link
+                        to="/repairs"
+                        onClick={() => setDetailEq(null)}
+                        className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer flex items-center gap-1"
+                      >
+                        <span>🔧</span> ส่งแจ้งซ่อม
+                      </Link>
+                    )}
+                    {!isEditingDetail && canManage && (
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingDetail(true)}
+                        className="bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+                      >
+                        ✏️ แก้ไขข้อมูล
+                      </button>
+                    )}
+                  </>
                 )}
                 <button onClick={() => setDetailEq(null)} className="text-slate-400 hover:text-white font-bold p-1 text-lg cursor-pointer">✕</button>
               </div>
@@ -1720,17 +1857,19 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
                     <input type="text" disabled={!isEditingDetail} value={detailForm.serial_no} onChange={e => setDetailForm({ ...detailForm, serial_no: e.target.value })}
                       className="w-full border border-slate-300 rounded-xl p-2 font-mono" />
                   </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">ทะเบียนรถจัดส่ง (แยกตามปีงบประมาณ)</label>
-                    <DeliveryTruckSelect
-                      fiscalYear={detailForm.fiscal_year || '2570'}
-                      value={detailForm.license_plate}
-                      onChange={val => setDetailForm({ ...detailForm, license_plate: val })}
-                      deliveryTrucks={deliveryTrucks}
-                      onTruckAdded={fetchAllData}
-                      disabled={!isEditingDetail}
-                    />
-                  </div>
+                  {(isVehicleAsset(detailForm.category, detailForm.name) || (detailForm.license_plate && detailForm.license_plate !== '-')) && (
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">หมายเลขป้ายทะเบียนรถ</label>
+                      <input
+                        type="text"
+                        disabled={!isEditingDetail}
+                        value={detailForm.license_plate || ''}
+                        onChange={e => setDetailForm({ ...detailForm, license_plate: e.target.value })}
+                        placeholder="เฉพาะครุภัณฑ์ยานพาหนะ เช่น กข 1234 สงขลา"
+                        className="w-full border border-slate-300 rounded-xl p-2 font-mono"
+                      />
+                    </div>
+                  )}
                   <div className="sm:col-span-3">
                     <label className="block font-bold text-slate-700 mb-1">รายละเอียดครุภัณฑ์ (คุณลักษณะเฉพาะ)</label>
                     <input type="text" disabled={!isEditingDetail} value={detailForm.details} onChange={e => setDetailForm({ ...detailForm, details: e.target.value })}
@@ -2002,7 +2141,8 @@ function Management({ equipments, categoriesData = [], departmentsData = [], del
 // =========================================================================
 // 5. หน้ารับเข้าครุภัณฑ์ (RECEIVE PAGE)
 // =========================================================================
-function ReceivePage({ equipments, categories = [], departmentsData = [], locationsData = [], fiscalYearsData = [], deliveryTrucks = [], fetchAllData, currentUser, onOpenSingleTag, onOpenBatchPrint, onOpenImport }) {
+function ReceivePage({ equipments, categories = [], departmentsData = [], locationsData = [], fiscalYearsData = [], fetchAllData, currentUser, onOpenSingleTag, onOpenBatchPrint, onOpenImport }) {
+  const { showConfirm } = useConfirm();
   const isAdmin = currentUser?.role === 'admin';
   const canManage = currentUser?.role === 'admin' || currentUser?.role === 'staff';
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -2034,6 +2174,7 @@ function ReceivePage({ equipments, categories = [], departmentsData = [], locati
     { code: 'FUR', name: 'เฟอร์นิเจอร์สำนักงาน' },
     { code: 'EL',  name: 'อิเล็กทรอนิกส์' },
     { code: 'GEN', name: 'อื่นๆ' },
+    { code: 'VEH', name: 'ยานพาหนะและขนส่ง' },
   ];
   const [addForm, setAddForm] = useState({
     categoryCode: 'IT', category: 'คอมพิวเตอร์และอุปกรณ์',
@@ -2054,7 +2195,7 @@ function ReceivePage({ equipments, categories = [], departmentsData = [], locati
     }
   };
 
-  const handleDeleteDeptFromApi = async (deptName) => {
+  const handleDeleteDeptFromApi = (deptName) => {
     const eqCount = equipments.filter(e => getAssetDepartment(e) === deptName).length;
     if (eqCount > 0) {
       alert(`ไม่สามารถลบหน่วยงาน "${deptName}" ได้ เนื่องจากยังมีครุภัณฑ์สังกัดอยู่ ${eqCount} รายการ กรุณาโอนย้ายครุภัณฑ์ไปยังหน่วยงานอื่นก่อน`);
@@ -2062,20 +2203,34 @@ function ReceivePage({ equipments, categories = [], departmentsData = [], locati
     }
     const found = departmentsData.find(d => d.name === deptName);
     if (!found) return;
-    if (!window.confirm(`ยืนยันการลบหน่วยงาน "${deptName}" ?`)) return;
-    try {
-      await axios.delete(`http://localhost:5000/api/departments/${found.id}`);
-      await fetchAllData();
-    } catch (e) {
-      alert(e.response?.data?.error || 'ไม่สามารถลบหน่วยงานได้');
-    }
+    showConfirm({
+      title: 'ยืนยันการลบหน่วยงาน',
+      message: `ยืนยันการลบหน่วยงาน "${deptName}" ออกจากระบบ? การดำเนินการนี้ไม่สามารถเรียกคืนได้`,
+      confirmText: 'ลบหน่วยงาน',
+      cancelText: 'ยกเลิก',
+      type: 'danger',
+      onConfirm: async () => {
+        try {
+          await axios.delete(`http://localhost:5000/api/departments/${found.id}`);
+          await fetchAllData();
+        } catch (e) {
+          alert(e.response?.data?.error || 'ไม่สามารถลบหน่วยงานได้');
+        }
+      }
+    });
   };
 
   const handleCreateAsset = async (e) => {
     e.preventDefault();
     try {
-      const nextSeq = String(equipments.length + 1).padStart(3, '0');
-      const finalCode = (addForm.customCode || '').trim() || `${addForm.categoryCode}s${nextSeq}`;
+      const finalCode = (addForm.customCode || '').trim() || buildNextAssetCode(equipments, addForm.categoryCode, addForm.fiscal_year || '2570');
+
+      // เช็ก id ซ้ำก่อนบันทึก
+      if (equipments.some(eq => (eq.code || '').trim().toLowerCase() === finalCode.toLowerCase())) {
+        alert(`รหัสครุภัณฑ์ "${finalCode}" มีอยู่ในระบบแล้ว กรุณาเปลี่ยนรหัสหรือใช้รหัสอื่นเพื่อป้องกันการใช้รหัสซ้ำ`);
+        return;
+      }
+
       await axios.post('http://localhost:5000/api/equipments', {
         code: finalCode, name: addForm.name, category: addForm.category,
         brand: addForm.brand, department: addForm.department,
@@ -2090,129 +2245,144 @@ function ReceivePage({ equipments, categories = [], departmentsData = [], locati
       setAddForm({ categoryCode: 'IT', category: 'คอมพิวเตอร์และอุปกรณ์', name: '', brand: '',
         department: departments[0] || '', price: '', serial_no: '', location: 'ห้องเซิร์ฟเวอร์ ชั้น 2', fiscal_year: addForm.fiscal_year || '2570', license_plate: '', customCode: '' });
       fetchAllData();
-    } catch (err) { alert('เกิดข้อผิดพลาดในการเพิ่มครุภัณฑ์'); }
+    } catch (err) { alert(err.response?.data?.error || 'เกิดข้อผิดพลาดในการเพิ่มครุภัณฑ์'); }
   };
 
-  const recentEquipments = [...equipments]
+  const activeEquipments = equipments.filter(eq => eq.status !== 'จำหน่ายแล้ว');
+  const recentEquipments = [...activeEquipments]
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
     .filter(eq => !searchTerm ||
       eq.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       getAssetCode(eq).toLowerCase().includes(searchTerm.toLowerCase()) ||
       (eq.serial_no || '').toLowerCase().includes(searchTerm.toLowerCase()));
+  const receivedThisMonthCount = activeEquipments.filter(e => {
+    const d = new Date(e.created_at);
+    const n = new Date();
+    return d.getMonth() === n.getMonth() && d.getFullYear() === n.getFullYear();
+  }).length;
+  const availableCount = activeEquipments.filter(e => e.status === 'พร้อมใช้งาน').length;
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-5 md:p-6 space-y-5 max-w-[1440px] mx-auto">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#002D62]">📥 รับเข้าครุภัณฑ์</h1>
-          <p className="text-xs text-slate-500 mt-1">บันทึกการรับครุภัณฑ์ใหม่เข้าสู่ระบบ ม.อ. — สร้างรหัสและป้ายอัตโนมัติ</p>
+          <h1 className="text-xl font-extrabold text-[#002D62] tracking-tight">รับเข้าครุภัณฑ์</h1>
+          <p className="text-xs text-slate-500 mt-0.5">บันทึกการรับครุภัณฑ์ใหม่เข้าสู่ระบบ ม.อ. — สร้างรหัสและป้ายทะเบียนอัตโนมัติ</p>
         </div>
         {canManage && (
-          <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
             {onOpenImport && (
               <button onClick={onOpenImport}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold py-3 px-5 rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer">
-                <span>📤</span><span>นำเข้า Excel / CSV</span>
+                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2 px-4 rounded-lg shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+                <span>นำเข้า Excel / CSV</span>
               </button>
             )}
             <button onClick={() => setIsAddModalOpen(true)}
-              className="bg-[#005691] hover:bg-[#003B71] text-white text-sm font-bold py-3 px-6 rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer">
-              <span className="text-lg">+</span><span>เพิ่มครุภัณฑ์ใหม่</span>
+              className="bg-[#005691] hover:bg-[#003B71] text-white text-xs font-bold py-2 px-4 rounded-lg shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+              <span>+ เพิ่มครุภัณฑ์ใหม่</span>
             </button>
           </div>
         )}
       </div>
 
-      {/* Stats Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs border-l-4 border-l-[#005691]">
-          <div className="text-xs text-slate-500 font-semibold">รับเข้าทั้งหมด</div>
-          <div className="text-2xl font-extrabold text-[#002D62] mt-1">{equipments.length} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs border-l-4 border-l-emerald-500">
-          <div className="text-xs text-emerald-700 font-semibold">พร้อมใช้งาน</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">{equipments.filter(e => e.status === 'พร้อมใช้งาน').length} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs border-l-4 border-l-amber-500">
-          <div className="text-xs text-amber-700 font-semibold">รับเข้าเดือนนี้</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">
-            {equipments.filter(e => { const d = new Date(e.created_at); const n = new Date(); return d.getMonth()===n.getMonth()&&d.getFullYear()===n.getFullYear(); }).length}
-            <span className="text-xs font-normal text-slate-400"> รายการ</span>
+      {/* Unified Summary & Search Strip */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-slate-500">ใช้งานอยู่:</span>
+            <span className="text-base font-extrabold text-[#002D62] tabular-nums">{activeEquipments.length}</span>
+            <span className="text-slate-400">รายการ</span>
           </div>
+          <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+          <div className="flex items-center gap-2 text-[11px] font-semibold">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              พร้อมใช้ <span className="tabular-nums">{availableCount}</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80">
+              รับเข้าเดือนนี้ <span className="tabular-nums">{receivedThisMonthCount}</span>
+            </span>
+          </div>
+          {recentEquipments[0] && (
+            <>
+              <div className="h-4 w-px bg-slate-200 hidden xl:block" />
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-500 max-w-xs truncate">
+                <span>ล่าสุด:</span>
+                <span className="font-semibold text-slate-700 truncate">{recentEquipments[0].name}</span>
+              </div>
+            </>
+          )}
         </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs border-l-4 border-l-sky-500">
-          <div className="text-xs text-sky-700 font-semibold">รับเข้าล่าสุด</div>
-          <div className="text-sm font-bold text-slate-700 mt-1 truncate">{recentEquipments[0]?.name || '-'}</div>
+
+        <div className="relative w-full lg:w-72 shrink-0">
+          <input type="text" placeholder="ค้นหาชื่อ, รหัส, Serial No..."
+            value={searchTerm} onChange={e => setSearchTerm(e.target.value)}
+            className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 pl-8 text-xs outline-none focus:bg-white focus:ring-2 focus:ring-[#005691]/30 focus:border-[#005691] transition" />
+          <span className="absolute left-2.5 top-1.5 text-slate-400 text-xs">🔍</span>
         </div>
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-3">
-          <div className="relative flex-1 max-w-sm">
-            <input type="text" placeholder="ค้นหาชื่อ, รหัส, Serial No..."
-              value={searchTerm} onChange={e => setSearchTerm(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 pl-9 text-xs outline-none focus:ring-2 focus:ring-[#005691] transition" />
-            <span className="absolute left-3 top-2.5 text-slate-400 text-xs">🔍</span>
-          </div>
-          <span className="text-xs text-slate-400">{recentEquipments.length} รายการ</span>
-        </div>
+      <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-100 text-xs">
-            <thead className="bg-slate-50 text-slate-400 uppercase font-semibold">
+          <table className="min-w-full divide-y divide-slate-200 text-xs">
+            <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
               <tr>
-                <th className="px-4 py-3 text-center w-10">ลำดับ</th>
-                <th className="px-4 py-3 text-left">รหัสครุภัณฑ์</th>
-                <th className="px-4 py-3 text-left">ชื่อครุภัณฑ์</th>
-                <th className="px-4 py-3 text-left">หมวดหมู่</th>
-                <th className="px-4 py-3 text-left">ยี่ห้อ</th>
-                <th className="px-4 py-3 text-left">หน่วยงาน</th>
-                <th className="px-4 py-3 text-left">สถานที่</th>
-                <th className="px-4 py-3 text-left">Serial No.</th>
-                <th className="px-4 py-3 text-right">มูลค่า (บาท)</th>
-                <th className="px-4 py-3 text-left">สถานะ</th>
-                <th className="px-4 py-3 text-left">วันที่รับเข้า</th>
-                <th className="px-4 py-3 text-center">ป้ายรหัส</th>
+                <th className="px-2.5 py-2.5 text-center w-10">ลำดับ</th>
+                <th className="px-3 py-2.5 text-left whitespace-nowrap">รหัส / S/N</th>
+                <th className="px-3 py-2.5 text-left">ชื่อครุภัณฑ์ / หมวดหมู่</th>
+                <th className="px-3 py-2.5 text-left">หน่วยงาน / สถานที่</th>
+                <th className="px-3 py-2.5 text-right whitespace-nowrap">มูลค่า (บาท)</th>
+                <th className="px-3 py-2.5 text-left whitespace-nowrap">สถานะ</th>
+                <th className="px-3 py-2.5 text-left whitespace-nowrap">วันที่รับเข้า</th>
+                <th className="px-3 py-2.5 text-center whitespace-nowrap">ป้ายรหัส</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
               {recentEquipments.map((eq, idx) => (
                 <tr key={eq.id} className="hover:bg-slate-50/80 transition">
-                  <td className="px-4 py-3 text-center text-slate-400 font-mono">{idx + 1}</td>
-                  <td className="px-4 py-3 font-mono font-bold text-[#005691] whitespace-nowrap">{getAssetCode(eq)}</td>
-                  <td className="px-4 py-3 font-semibold text-slate-800 whitespace-nowrap">{eq.name}</td>
-                  <td className="px-4 py-3 text-slate-500">{eq.category}</td>
-                  <td className="px-4 py-3 text-slate-600">{eq.brand || '-'}</td>
-                  <td className="px-4 py-3 text-slate-600 max-w-[160px] truncate">{getAssetDepartment(eq)}</td>
-                  <td className="px-4 py-3 text-slate-500">{eq.location || '-'}</td>
-                  <td className="px-4 py-3 font-mono text-slate-600">{eq.serial_no || '-'}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-slate-700">{getAssetPrice(eq).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
-                  <td className="px-4 py-3">
-                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 ${
+                  <td className="px-2.5 py-2.5 text-center text-slate-400 font-mono">{idx + 1}</td>
+                  <td className="px-3 py-2.5 whitespace-nowrap">
+                    <div className="font-mono font-bold text-[#005691]">{getAssetCode(eq)}</div>
+                    {eq.serial_no && <div className="font-mono text-[10px] text-slate-400">S/N: {eq.serial_no}</div>}
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <div className="font-semibold text-slate-800">{eq.name}</div>
+                    <div className="text-[11px] text-slate-400">
+                      {eq.category}{eq.brand ? ` • ${eq.brand}` : ''}
+                    </div>
+                  </td>
+                  <td className="px-3 py-2.5 max-w-[180px]">
+                    <div className="text-slate-700 font-medium truncate" title={getAssetDepartment(eq)}>{getAssetDepartment(eq)}</div>
+                    <div className="text-[11px] text-slate-400 truncate">{eq.location || '-'}</div>
+                  </td>
+                  <td className="px-3 py-2.5 text-right font-semibold text-slate-700 tabular-nums whitespace-nowrap">{getAssetPrice(eq).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                  <td className="px-3 py-2.5 whitespace-nowrap">
+                    <span className={`px-2 py-0.5 rounded text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap ${
                       eq.status === 'พร้อมใช้งาน' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
                       eq.status === 'ส่งซ่อม' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
+                      eq.status === 'กำลังถูกยืม' ? 'bg-sky-50 text-sky-700 border border-sky-200' :
                       'bg-slate-100 text-slate-600 border border-slate-200'}`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${eq.status==='พร้อมใช้งาน'?'bg-emerald-500':eq.status==='ส่งซ่อม'?'bg-amber-500':'bg-slate-400'}`}></span>
+                      <span className={`w-1.5 h-1.5 rounded-full ${eq.status==='พร้อมใช้งาน'?'bg-emerald-500':eq.status==='ส่งซ่อม'?'bg-amber-500':eq.status==='กำลังถูกยืม'?'bg-sky-500':'bg-slate-400'}`}></span>
                       {eq.status}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
+                  <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap tabular-nums">
                     {eq.created_at ? new Date(eq.created_at).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' }) : '-'}
                   </td>
-                  <td className="px-4 py-3 text-center">
+                  <td className="px-3 py-2.5 text-center whitespace-nowrap">
                     <button onClick={() => onOpenSingleTag(eq)}
-                      className="bg-sky-50 hover:bg-sky-100 text-[#005691] font-semibold px-2 py-1 rounded-lg border border-sky-200 transition text-[11px] flex items-center gap-1 mx-auto cursor-pointer">
-                      🏷️ ป้าย
+                      className="bg-sky-50 hover:bg-sky-100 text-[#005691] font-semibold px-2.5 py-1 rounded-md border border-sky-200 transition text-[11px] mx-auto cursor-pointer whitespace-nowrap">
+                      พิมพ์ป้าย
                     </button>
                   </td>
                 </tr>
               ))}
               {recentEquipments.length === 0 && (
-                <tr><td colSpan="12" className="px-6 py-16 text-center text-slate-400 text-xs">
-                  <div className="text-4xl mb-3">📦</div>
-                  <div className="font-semibold text-slate-500">ยังไม่มีครุภัณฑ์ในระบบ</div>
-                  <div className="mt-1">กดปุ่ม "เพิ่มครุภัณฑ์ใหม่" เพื่อบันทึกการรับเข้า</div>
+                <tr><td colSpan="8" className="px-6 py-16 text-center text-slate-400 text-xs">
+                  <div className="font-semibold text-slate-500">ไม่พบรายการครุภัณฑ์</div>
+                  <div className="mt-1">กดปุ่ม "+ เพิ่มครุภัณฑ์ใหม่" เพื่อบันทึกการรับเข้า</div>
                 </td></tr>
               )}
             </tbody>
@@ -2243,14 +2413,19 @@ function ReceivePage({ equipments, categories = [], departmentsData = [], locati
                 <select value={addForm.category} onChange={e => {
                   const selName = e.target.value;
                   const found = CATEGORY_LIST.find(c => c.name === selName);
-                  setAddForm({ ...addForm, category: selName, categoryCode: found ? found.code : 'IT' });
+                  setAddForm({
+                    ...addForm,
+                    category: selName,
+                    categoryCode: found ? found.code : 'IT',
+                    license_plate: isVehicleAsset(selName, addForm.name) ? addForm.license_plate : ''
+                  });
                 }} className="w-full border border-slate-300 rounded-xl p-2.5 outline-none focus:ring-2 focus:ring-[#005691] bg-white font-semibold text-slate-800">
                   {CATEGORY_LIST.map(cat => <option key={cat.code} value={cat.name}>[{cat.code}] {cat.name}</option>)}
                 </select>
                 <div className="flex items-center justify-between pt-1 text-[11px] bg-white p-2 rounded-lg border border-slate-200">
                   <span className="text-slate-600">รหัสที่จะได้รับ:</span>
                   <span className="font-mono font-extrabold text-sm text-[#005691] px-2 py-0.5 rounded bg-sky-50 border border-sky-200">
-                    {(addForm.customCode || '').trim() || `${addForm.categoryCode}s${String(equipments.length + 1).padStart(3, '0')}`}
+                    {(addForm.customCode || '').trim() || buildNextAssetCode(equipments, addForm.categoryCode, addForm.fiscal_year || '2570')}
                   </span>
                 </div>
               </div>
@@ -2410,17 +2585,19 @@ function ReceivePage({ equipments, categories = [], departmentsData = [], locati
                   </select>
                 </div>
               </div>
-              {/* ทะเบียนรถจัดส่ง (แยกตามปีงบประมาณ) */}
-              <div>
-                <label className="block font-bold text-slate-800 mb-1 text-[11px]">🚚 ทะเบียนรถจัดส่ง (ปีงบประมาณ {addForm.fiscal_year || '2570'})</label>
-                <DeliveryTruckSelect
-                  fiscalYear={addForm.fiscal_year || '2570'}
-                  value={addForm.license_plate}
-                  onChange={val => setAddForm({ ...addForm, license_plate: val })}
-                  deliveryTrucks={deliveryTrucks}
-                  onTruckAdded={fetchAllData}
-                />
-              </div>
+              {/* หมายเลขป้ายทะเบียนรถ (แสดงเฉพาะครุภัณฑ์ประเภทยานพาหนะ) */}
+              {isVehicleAsset(addForm.category, addForm.name) && (
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1 text-[11px]">หมายเลขป้ายทะเบียนรถ</label>
+                  <input
+                    type="text"
+                    placeholder="ระบุหมายเลขป้ายทะเบียนรถ เช่น กข 1234 สงขลา"
+                    value={addForm.license_plate}
+                    onChange={e => setAddForm({ ...addForm, license_plate: e.target.value })}
+                    className="w-full border border-slate-300 rounded-xl p-2.5 outline-none focus:ring-2 focus:ring-[#005691] text-xs font-mono"
+                  />
+                </div>
+              )}
               {showLocManager && (
                 <div className="border border-slate-200 rounded-xl p-3 bg-slate-50 space-y-2">
                   <div className="text-[11px] font-bold text-slate-700">📍 เพิ่มสถานที่ติดตั้งใหม่</div>
@@ -2477,6 +2654,7 @@ function ReceivePage({ equipments, categories = [], departmentsData = [], locati
 // 5b. หน้าโอนย้ายครุภัณฑ์ / ยืม-คืน (TRANSFER & BORROW/RETURN PAGE)
 // =========================================================================
 function TransferPage({ equipments, logs = [], departmentsData = [], locationsData = [], fetchAllData, currentUser }) {
+  const { showConfirm } = useConfirm();
   const isAdmin = currentUser?.role === 'admin';
   const canManage = currentUser?.role === 'admin' || currentUser?.role === 'staff';
   const [activeTab, setActiveTab] = useState('transfer'); // 'transfer' | 'borrow' | 'history'
@@ -2568,77 +2746,140 @@ function TransferPage({ equipments, logs = [], departmentsData = [], locationsDa
     }
   };
 
-  const handleReturnEquipment = async (log) => {
-    if (!window.confirm(`ยืนยันการรับคืน "${log.equipment_name}" จาก ${log.borrower_name}?`)) return;
-    try {
-      await axios.put(`http://localhost:5000/api/return/${log.id}`, {
-        equipment_id: log.equipment_id,
-        modified_by: currentUser?.full_name || currentUser?.username || 'ผู้ดูแลระบบ'
-      });
-      await fetchAllData();
-    } catch (err) {
-      alert('เกิดข้อผิดพลาดในการรับคืนครุภัณฑ์');
-    }
+  const handleReturnEquipment = (log) => {
+    showConfirm({
+      title: 'ยืนยันการรับคืนครุภัณฑ์',
+      message: `ยืนยันการรับคืน "${log.equipment_name}" จาก ${log.borrower_name}? สถานะครุภัณฑ์จะเปลี่ยนกลับเป็นพร้อมใช้งาน`,
+      confirmText: 'รับคืนครุภัณฑ์',
+      cancelText: 'ยกเลิก',
+      type: 'primary',
+      onConfirm: async () => {
+        try {
+          await axios.put(`http://localhost:5000/api/return/${log.id}`, {
+            equipment_id: log.equipment_id,
+            modified_by: currentUser?.full_name || currentUser?.username || 'ผู้ดูแลระบบ'
+          });
+          await fetchAllData();
+        } catch (err) {
+          alert('เกิดข้อผิดพลาดในการรับคืนครุภัณฑ์');
+        }
+      }
+    });
   };
 
-  const handleReturnByEquipment = async (eq) => {
+  const handleReturnByEquipment = (eq) => {
     const activeLog = logs.find(l => l.equipment_id == eq.id && l.status === 'กำลังยืม');
     if (activeLog) {
-      await handleReturnEquipment(activeLog);
+      handleReturnEquipment(activeLog);
     } else {
-      if (!window.confirm(`ยืนยันการเปลี่ยนสถานะ "${eq.name}" เป็นพร้อมใช้งาน?`)) return;
-      try {
-        await axios.put(`http://localhost:5000/api/equipments/${eq.id}`, { status: 'พร้อมใช้งาน' });
-        await fetchAllData();
-      } catch (err) {
-        alert('เกิดข้อผิดพลาดในการคืนสถานะ');
-      }
+      showConfirm({
+        title: 'ยืนยันเปลี่ยนสถานะ',
+        message: `ยืนยันการเปลี่ยนสถานะ "${eq.name}" เป็นพร้อมใช้งาน?`,
+        confirmText: 'เปลี่ยนเป็นพร้อมใช้งาน',
+        cancelText: 'ยกเลิก',
+        type: 'primary',
+        onConfirm: async () => {
+          try {
+            await axios.put(`http://localhost:5000/api/equipments/${eq.id}`, { status: 'พร้อมใช้งาน' });
+            await fetchAllData();
+          } catch (err) {
+            alert('เกิดข้อผิดพลาดในการคืนสถานะ');
+          }
+        }
+      });
     }
   };
 
   const allDepts = departments;
+  const activeEquipments = equipments.filter(eq => eq.status !== 'จำหน่ายแล้ว');
 
-  const filtered = equipments.filter(eq => {
+  const filtered = activeEquipments.filter(eq => {
     const matchSearch =
       !searchTerm ||
       eq.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       getAssetCode(eq).toLowerCase().includes(searchTerm.toLowerCase()) ||
       (eq.serial_no || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (eq.location || '').toLowerCase().includes(searchTerm.toLowerCase());
+      (eq.location || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      getAssetDepartment(eq).toLowerCase().includes(searchTerm.toLowerCase());
     const matchDept = deptFilter === 'ทั้งหมด' || getAssetDepartment(eq) === deptFilter;
     return matchSearch && matchDept;
   });
 
   const activeBorrows = logs.filter(l => l.status === 'กำลังยืม');
-  const borrowedCount = equipments.filter(e => e.status === 'กำลังถูกยืม').length;
+  const borrowedCount = activeEquipments.filter(e => e.status === 'กำลังถูกยืม').length;
+  const returnedCount = logs.filter(l => l.status === 'คืนแล้ว').length;
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-5 md:p-6 space-y-5 max-w-[1440px] mx-auto">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#002D62]">🔄 โอนย้ายครุภัณฑ์ / ยืม-คืน</h1>
-          <p className="text-xs text-slate-500 mt-1">จัดการโอนย้ายหน่วยงาน/สถานที่ติดตั้ง และบันทึกการยืม-คืนครุภัณฑ์</p>
+          <h1 className="text-xl font-extrabold text-[#002D62] tracking-tight">โอนย้ายครุภัณฑ์ / ยืม-คืน</h1>
+          <p className="text-xs text-slate-500 mt-0.5">จัดการโอนย้ายหน่วยงาน/สถานที่ติดตั้ง และบันทึกการยืม-คืนครุภัณฑ์</p>
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs border-l-4 border-l-[#005691]">
-          <div className="text-xs text-slate-500 font-semibold">ครุภัณฑ์ทั้งหมด</div>
-          <div className="text-2xl font-extrabold text-[#002D62] mt-1">{equipments.length} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
+      {/* Unified Summary & Filter Strip */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-slate-500">ครุภัณฑ์ใช้งานอยู่:</span>
+            <span className="text-base font-extrabold text-[#002D62] tabular-nums">{activeEquipments.length}</span>
+            <span className="text-slate-400">รายการ</span>
+          </div>
+          <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+          <div className="flex items-center gap-2 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setActiveTab('borrow')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md transition cursor-pointer ${
+                activeTab === 'borrow'
+                  ? 'bg-amber-600 text-white'
+                  : 'bg-amber-50 text-amber-800 border border-amber-200/80 hover:bg-amber-100'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${activeTab === 'borrow' ? 'bg-white' : 'bg-amber-500'}`} />
+              กำลังถูกยืม <span className="tabular-nums">{borrowedCount}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('history')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md transition cursor-pointer ${
+                activeTab === 'history'
+                  ? 'bg-[#005691] text-white'
+                  : 'bg-sky-50 text-sky-800 border border-sky-200/80 hover:bg-sky-100'
+              }`}
+            >
+              ประวัติโอนย้าย <span className="tabular-nums">{transfers.length}</span>
+            </button>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+              คืนแล้ว <span className="tabular-nums">{returnedCount}</span>
+            </span>
+          </div>
         </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs border-l-4 border-l-sky-500">
-          <div className="text-xs text-sky-700 font-semibold">ประวัติการโอนย้าย</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">{transfers.length} <span className="text-xs font-normal text-slate-400">ครั้ง</span></div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs border-l-4 border-l-amber-500">
-          <div className="text-xs text-amber-700 font-semibold">กำลังถูกยืม</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">{borrowedCount} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs border-l-4 border-l-emerald-500">
-          <div className="text-xs text-emerald-700 font-semibold">คืนแล้วทั้งหมด</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">{logs.filter(l => l.status === 'คืนแล้ว').length} <span className="text-xs font-normal text-slate-400">ครั้ง</span></div>
+
+        {/* Search & Dept Filter */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+          <div className="relative w-full sm:w-64">
+            <input
+              type="text"
+              placeholder="ค้นหาชื่อ, รหัส, สถานที่, Serial No..."
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+              className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 pl-8 text-xs outline-none focus:bg-white focus:ring-2 focus:ring-[#005691]/30 focus:border-[#005691]"
+            />
+            <span className="absolute left-2.5 top-1.5 text-slate-400 text-xs">🔍</span>
+          </div>
+          {activeTab === 'transfer' && (
+            <select
+              value={deptFilter}
+              onChange={e => setDeptFilter(e.target.value)}
+              className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 outline-none focus:bg-white focus:ring-2 focus:ring-[#005691]/30 focus:border-[#005691]"
+            >
+              <option value="ทั้งหมด">ทุกหน่วยงาน</option>
+              {allDepts.map(d => <option key={d} value={d}>{d}</option>)}
+            </select>
+          )}
         </div>
       </div>
 
@@ -2646,72 +2887,46 @@ function TransferPage({ equipments, logs = [], departmentsData = [], locationsDa
       <div className="border-b border-slate-200 flex gap-8 text-xs font-semibold">
         <button
           onClick={() => setActiveTab('transfer')}
-          className={`pb-3 transition flex items-center gap-1.5 cursor-pointer ${
+          className={`pb-2.5 transition flex items-center gap-1.5 cursor-pointer ${
             activeTab === 'transfer' ? 'text-[#005691] border-b-2 border-[#005691] font-bold' : 'text-slate-500 hover:text-slate-800'
           }`}
         >
-          <span>🏢 โอนย้ายหน่วยงาน / สถานที่</span>
-          <span className="text-slate-400 font-normal">({equipments.length})</span>
+          <span>โอนย้ายหน่วยงาน / สถานที่</span>
+          <span className="text-slate-400 font-normal tabular-nums">({activeEquipments.length})</span>
         </button>
         <button
           onClick={() => setActiveTab('borrow')}
-          className={`pb-3 transition flex items-center gap-1.5 cursor-pointer ${
+          className={`pb-2.5 transition flex items-center gap-1.5 cursor-pointer ${
             activeTab === 'borrow' ? 'text-[#005691] border-b-2 border-[#005691] font-bold' : 'text-slate-500 hover:text-slate-800'
           }`}
         >
-          <span>📋 รายการยืม / คืนครุภัณฑ์</span>
-          <span className="text-slate-400 font-normal">({activeBorrows.length} กำลังยืม)</span>
+          <span>รายการยืม / คืนครุภัณฑ์</span>
+          <span className="text-slate-400 font-normal tabular-nums">({activeBorrows.length} กำลังยืม)</span>
         </button>
         <button
           onClick={() => setActiveTab('history')}
-          className={`pb-3 transition flex items-center gap-1.5 cursor-pointer ${
+          className={`pb-2.5 transition flex items-center gap-1.5 cursor-pointer ${
             activeTab === 'history' ? 'text-[#005691] border-b-2 border-[#005691] font-bold' : 'text-slate-500 hover:text-slate-800'
           }`}
         >
-          <span>🕒 ประวัติการโอนย้าย</span>
-          <span className="text-slate-400 font-normal">({transfers.length})</span>
+          <span>ประวัติการโอนย้าย</span>
+          <span className="text-slate-400 font-normal tabular-nums">({transfers.length})</span>
         </button>
       </div>
 
       {/* TAB 1: โอนย้ายหน่วยงาน / สถานที่ + ยืม/คืนด่วน */}
       {activeTab === 'transfer' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-sm">
-              <input
-                type="text"
-                placeholder="ค้นหาชื่อ, รหัส, สถานที่, Serial No..."
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 pl-9 text-xs outline-none focus:ring-2 focus:ring-[#005691]"
-              />
-              <span className="absolute left-3 top-2.5 text-slate-400 text-xs">🔍</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <select
-                value={deptFilter}
-                onChange={e => setDeptFilter(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none focus:ring-2 focus:ring-[#005691]"
-              >
-                <option value="ทั้งหมด">ทุกหน่วยงาน ▾</option>
-                {allDepts.map(d => <option key={d} value={d}>{d}</option>)}
-              </select>
-              <span className="text-xs text-slate-400">{filtered.length} รายการ</span>
-            </div>
-          </div>
-
+        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-xs">
-              <thead className="bg-slate-50 text-slate-400 uppercase font-semibold">
+            <table className="min-w-full divide-y divide-slate-200 text-xs">
+              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
                 <tr>
-                  <th className="px-4 py-3 text-center w-10">ลำดับ</th>
-                  <th className="px-4 py-3 text-left">รหัสครุภัณฑ์</th>
-                  <th className="px-4 py-3 text-left">ชื่อครุภัณฑ์</th>
-                  <th className="px-4 py-3 text-left">ยี่ห้อ</th>
-                  <th className="px-4 py-3 text-left">หน่วยงานปัจจุบัน</th>
-                  <th className="px-4 py-3 text-left">สถานที่ปัจจุบัน</th>
-                  <th className="px-4 py-3 text-left">สถานะ</th>
-                  <th className="px-4 py-3 text-center">การดำเนินการ</th>
+                  <th className="px-4 py-3 text-center w-12">ลำดับ</th>
+                  <th className="px-4 py-3 text-left w-28">รหัสครุภัณฑ์</th>
+                  <th className="px-4 py-3 text-left">ชื่อครุภัณฑ์ / หมวดหมู่</th>
+                  <th className="px-4 py-3 text-left">หน่วยงานปัจจุบัน / สถานที่</th>
+                  <th className="px-4 py-3 text-left w-36">สถานะ / ผู้ยืม</th>
+                  <th className="px-4 py-3 text-center w-44">ดำเนินการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
@@ -2723,24 +2938,32 @@ function TransferPage({ equipments, logs = [], departmentsData = [], locationsDa
                       <td className="px-4 py-3 font-mono font-bold text-[#005691] whitespace-nowrap">{getAssetCode(eq)}</td>
                       <td className="px-4 py-3">
                         <div className="font-semibold text-slate-800">{eq.name}</div>
-                        <div className="text-[11px] text-slate-400">{eq.category}</div>
+                        <div className="text-[11px] text-slate-400">
+                          {eq.category}{eq.brand ? ` • ${eq.brand}` : ''}
+                        </div>
                       </td>
-                      <td className="px-4 py-3 text-slate-600">{eq.brand || '-'}</td>
-                      <td className="px-4 py-3 font-medium text-slate-700">{getAssetDepartment(eq)}</td>
-                      <td className="px-4 py-3 text-slate-600">{eq.location || '-'}</td>
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-slate-700">{getAssetDepartment(eq)}</div>
+                        <div className="text-[11px] text-slate-400">{eq.location || 'ไม่ระบุสถานที่'}</div>
+                      </td>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 ${
+                        <span className={`px-2 py-0.5 rounded text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap ${
                           eq.status === 'พร้อมใช้งาน' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                          eq.status === 'กำลังถูกยืม' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
+                          eq.status === 'กำลังถูกยืม' ? 'bg-sky-50 text-sky-700 border border-sky-200' :
+                          eq.status === 'ส่งซ่อม' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
                           'bg-slate-100 text-slate-600 border border-slate-200'
                         }`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${
-                            eq.status === 'พร้อมใช้งาน' ? 'bg-emerald-500' : eq.status === 'กำลังถูกยืม' ? 'bg-amber-500' : 'bg-slate-400'
-                          }`}></span>
+                            eq.status === 'พร้อมใช้งาน' ? 'bg-emerald-500' :
+                            eq.status === 'กำลังถูกยืม' ? 'bg-sky-500' :
+                            eq.status === 'ส่งซ่อม' ? 'bg-amber-500' : 'bg-slate-400'
+                          }`} />
                           <span>{eq.status}</span>
                         </span>
                         {activeBorrow && (
-                          <div className="text-[10px] text-amber-700 mt-0.5">ผู้ยืม: {activeBorrow.borrower_name}</div>
+                          <div className="text-[10px] text-sky-700 font-medium mt-0.5 truncate max-w-[160px]" title={activeBorrow.borrower_name}>
+                            ผู้ยืม: {activeBorrow.borrower_name}
+                          </div>
                         )}
                       </td>
                       <td className="px-4 py-3 text-center whitespace-nowrap">
@@ -2748,24 +2971,24 @@ function TransferPage({ equipments, logs = [], departmentsData = [], locationsDa
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               onClick={() => openTransferModal(eq)}
-                              className="bg-[#005691] hover:bg-[#003B71] text-white font-semibold px-3 py-1.5 rounded-lg transition text-[11px] cursor-pointer"
+                              className="bg-[#005691] hover:bg-[#003B71] text-white font-semibold px-3 py-1.5 rounded-lg transition text-[11px] cursor-pointer whitespace-nowrap"
                             >
-                              🔄 โอนย้าย
+                              โอนย้าย
                             </button>
                             {eq.status === 'พร้อมใช้งาน' && (
                               <button
                                 onClick={() => { setBorrowModalEq(eq); setBorrowerName(''); }}
-                                className="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold px-2.5 py-1.5 rounded-lg transition text-[11px] cursor-pointer"
+                                className="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold px-2.5 py-1.5 rounded-lg transition text-[11px] cursor-pointer whitespace-nowrap"
                               >
-                                📤 ยืม
+                                ยืม
                               </button>
                             )}
                             {eq.status === 'กำลังถูกยืม' && (
                               <button
                                 onClick={() => handleReturnByEquipment(eq)}
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-2.5 py-1.5 rounded-lg transition text-[11px] cursor-pointer"
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-2.5 py-1.5 rounded-lg transition text-[11px] cursor-pointer whitespace-nowrap"
                               >
-                                📥 รับคืน
+                                รับคืน
                               </button>
                             )}
                           </div>
@@ -2778,7 +3001,7 @@ function TransferPage({ equipments, logs = [], departmentsData = [], locationsDa
                 })}
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan="8" className="px-6 py-12 text-center text-slate-400">ไม่พบครุภัณฑ์ที่ค้นหา</td>
+                    <td colSpan="6" className="px-6 py-12 text-center text-slate-400">ไม่พบครุภัณฑ์ที่ค้นหา</td>
                   </tr>
                 )}
               </tbody>
@@ -2789,52 +3012,55 @@ function TransferPage({ equipments, logs = [], departmentsData = [], locationsDa
 
       {/* TAB 2: รายการยืม-คืนครุภัณฑ์ */}
       {activeTab === 'borrow' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-            <div className="font-bold text-slate-800 text-sm">📋 ประวัติและรายการยืม-คืนครุภัณฑ์ทั้งหมด</div>
-            <span className="text-xs text-slate-400">{logs.length} รายการ</span>
+        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50/50">
+            <div className="font-bold text-slate-800 text-xs">ประวัติและรายการยืม-คืนครุภัณฑ์ทั้งหมด</div>
+            <span className="text-xs text-slate-500 tabular-nums">{logs.length} รายการ</span>
           </div>
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-xs">
-              <thead className="bg-slate-50 text-slate-400 uppercase font-semibold">
+            <table className="min-w-full divide-y divide-slate-200 text-xs">
+              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
                 <tr>
                   <th className="px-4 py-3 text-center w-12">ลำดับ</th>
                   <th className="px-4 py-3 text-left">ครุภัณฑ์</th>
                   <th className="px-4 py-3 text-left">ผู้ยืม / หน่วยงานผู้ยืม</th>
-                  <th className="px-4 py-3 text-left">วันที่ยืม</th>
-                  <th className="px-4 py-3 text-left">วันที่คืน</th>
-                  <th className="px-4 py-3 text-left">สถานะ</th>
-                  <th className="px-4 py-3 text-center">จัดการ</th>
+                  <th className="px-4 py-3 text-left w-36">วันที่ยืม</th>
+                  <th className="px-4 py-3 text-left w-36">วันที่คืน</th>
+                  <th className="px-4 py-3 text-left w-28">สถานะ</th>
+                  <th className="px-4 py-3 text-center w-32">ดำเนินการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
                 {logs.map((log, idx) => (
                   <tr key={log.id} className="hover:bg-slate-50/80 transition">
                     <td className="px-4 py-3 text-center text-slate-400 font-mono">{idx + 1}</td>
-                    <td className="px-4 py-3 font-semibold text-slate-800">{log.equipment_name}</td>
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-slate-800">{log.equipment_name}</div>
+                      {log.equipment_code && <div className="text-[11px] font-mono text-[#005691]">{log.equipment_code}</div>}
+                    </td>
                     <td className="px-4 py-3 text-slate-700 font-medium">{log.borrower_name}</td>
-                    <td className="px-4 py-3 text-slate-500">
+                    <td className="px-4 py-3 text-slate-500 tabular-nums">
                       {log.borrow_date ? new Date(log.borrow_date).toLocaleString('th-TH') : '-'}
                     </td>
-                    <td className="px-4 py-3 text-slate-500">
+                    <td className="px-4 py-3 text-slate-500 tabular-nums">
                       {log.return_date ? new Date(log.return_date).toLocaleString('th-TH') : '-'}
                     </td>
-                    <td className="px-4 py-3">
-                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap ${
                         log.status === 'คืนแล้ว'
                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                          : 'bg-sky-50 text-sky-700 border border-sky-200'
                       }`}>
                         {log.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-center">
+                    <td className="px-4 py-3 text-center whitespace-nowrap">
                       {log.status === 'กำลังยืม' && canManage ? (
                         <button
                           onClick={() => handleReturnEquipment(log)}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3 py-1.5 rounded-lg text-[11px] transition cursor-pointer"
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3 py-1.5 rounded-lg text-[11px] transition cursor-pointer whitespace-nowrap"
                         >
-                          📥 รับคืนครุภัณฑ์
+                          รับคืนครุภัณฑ์
                         </button>
                       ) : (
                         <span className="text-slate-400 text-[11px]">เรียบร้อย</span>
@@ -2855,42 +3081,42 @@ function TransferPage({ equipments, logs = [], departmentsData = [], locationsDa
 
       {/* TAB 3: ประวัติการโอนย้าย */}
       {activeTab === 'history' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-            <div className="font-bold text-slate-800 text-sm">🕒 ประวัติการโอนย้ายครุภัณฑ์</div>
-            <span className="text-xs text-slate-400">{transfers.length} รายการ</span>
+        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50/50">
+            <div className="font-bold text-slate-800 text-xs">ประวัติการโอนย้ายครุภัณฑ์</div>
+            <span className="text-xs text-slate-500 tabular-nums">{transfers.length} รายการ</span>
           </div>
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-xs">
-              <thead className="bg-slate-50 text-slate-400 uppercase font-semibold">
+            <table className="min-w-full divide-y divide-slate-200 text-xs">
+              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
                 <tr>
                   <th className="px-4 py-3 text-center w-12">ลำดับ</th>
-                  <th className="px-4 py-3 text-left">รหัส</th>
+                  <th className="px-4 py-3 text-left w-28">รหัส</th>
                   <th className="px-4 py-3 text-left">ชื่อครุภัณฑ์</th>
                   <th className="px-4 py-3 text-left">จากหน่วยงาน / สถานที่</th>
                   <th className="px-4 py-3 text-left">ไปยังหน่วยงาน / สถานที่</th>
                   <th className="px-4 py-3 text-left">ผู้ทำรายการ</th>
                   <th className="px-4 py-3 text-left">หมายเหตุ</th>
-                  <th className="px-4 py-3 text-left">วัน-เวลาที่โอนย้าย</th>
+                  <th className="px-4 py-3 text-left w-36">วัน-เวลาที่โอนย้าย</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
                 {transfers.map((tr, idx) => (
                   <tr key={tr.id} className="hover:bg-slate-50/80 transition">
                     <td className="px-4 py-3 text-center text-slate-400 font-mono">{idx + 1}</td>
-                    <td className="px-4 py-3 font-mono font-bold text-[#005691]">{tr.equipment_code || '-'}</td>
+                    <td className="px-4 py-3 font-mono font-bold text-[#005691] whitespace-nowrap">{tr.equipment_code || '-'}</td>
                     <td className="px-4 py-3 font-semibold text-slate-800">{tr.equipment_name}</td>
                     <td className="px-4 py-3 text-slate-600">
                       <div className="font-medium">{tr.from_department || '-'}</div>
-                      <div className="text-[11px] text-slate-400">📍 {tr.from_location || '-'}</div>
+                      <div className="text-[11px] text-slate-400">{tr.from_location || '-'}</div>
                     </td>
                     <td className="px-4 py-3 text-emerald-700">
-                      <div className="font-bold">➜ {tr.to_department || '-'}</div>
-                      <div className="text-[11px] text-emerald-600">📍 {tr.to_location || '-'}</div>
+                      <div className="font-bold">{tr.to_department || '-'}</div>
+                      <div className="text-[11px] text-emerald-600">{tr.to_location || '-'}</div>
                     </td>
                     <td className="px-4 py-3 text-slate-600">{tr.transferred_by || '-'}</td>
                     <td className="px-4 py-3 text-slate-500">{tr.note || '-'}</td>
-                    <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
+                    <td className="px-4 py-3 text-slate-500 whitespace-nowrap tabular-nums">
                       {tr.transfer_date ? new Date(tr.transfer_date).toLocaleString('th-TH') : '-'}
                     </td>
                   </tr>
@@ -2962,13 +3188,21 @@ function TransferPage({ equipments, logs = [], departmentsData = [], locationsDa
                             }
                             const found = departmentsData.find(x => x.name === d);
                             if (found) {
-                              if (!window.confirm(`ยืนยันการลบหน่วยงาน "${d}" ?`)) return;
-                              try {
-                                await axios.delete(`http://localhost:5000/api/departments/${found.id}`);
-                                await fetchAllData();
-                              } catch (err) {
-                                alert(err.response?.data?.error || 'ไม่สามารถลบหน่วยงานได้');
-                              }
+                              showConfirm({
+                                title: 'ยืนยันการลบหน่วยงาน',
+                                message: `ยืนยันการลบหน่วยงาน "${d}" ออกจากระบบ? การดำเนินการนี้ไม่สามารถเรียกคืนได้`,
+                                confirmText: 'ลบหน่วยงาน',
+                                cancelText: 'ยกเลิก',
+                                type: 'danger',
+                                onConfirm: async () => {
+                                  try {
+                                    await axios.delete(`http://localhost:5000/api/departments/${found.id}`);
+                                    await fetchAllData();
+                                  } catch (err) {
+                                    alert(err.response?.data?.error || 'ไม่สามารถลบหน่วยงานได้');
+                                  }
+                                }
+                              });
                             }
                           }} className="text-red-500 text-[11px] font-bold cursor-pointer">✕ ลบ</button>
                         </div>
@@ -3118,15 +3352,16 @@ function TransferPage({ equipments, logs = [], departmentsData = [], locationsDa
 // 5c. หน้าจัดการหมวดหมู่ครุภัณฑ์ (CATEGORIES PAGE)
 // =========================================================================
 function CategoriesPage({ equipments = [], categories = [], fetchAllData, currentUser, onOpenSingleTag }) {
+  const { showConfirm } = useConfirm();
   const isAdmin = currentUser?.role === 'admin';
   const canManage = currentUser?.role === 'admin' || currentUser?.role === 'staff';
   const [selectedCatName, setSelectedCatName] = useState('ทั้งหมด');
+  const [catSearch, setCatSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [showDisposedInCat, setShowDisposedInCat] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCat, setEditingCat] = useState(null);
   const [form, setForm] = useState({ code: '', name: '', description: '', icon: '💻' });
-
-  const ICON_OPTIONS = ['💻', '🖨️', '❄️', '📽️', '🪑', '⚡', '📦', '📷', '🔬', '🛠️', '📡', '🚗'];
 
   const defaultCategories = [
     { id: 1, code: 'IT',  name: 'คอมพิวเตอร์และอุปกรณ์', description: 'เครื่องคอมพิวเตอร์ โน้ตบุ๊ก เซิร์ฟเวอร์ จอภาพ และอุปกรณ์ต่อพ่วง IT', icon: '💻' },
@@ -3136,6 +3371,7 @@ function CategoriesPage({ equipments = [], categories = [], fetchAllData, curren
     { id: 5, code: 'FUR', name: 'เฟอร์นิเจอร์สำนักงาน', description: 'โต๊ะ เก้าอี้ ตู้เก็บเอกสาร ชั้นวางหนังสือ', icon: '🪑' },
     { id: 6, code: 'EL',  name: 'อิเล็กทรอนิกส์', description: 'เครื่องใช้ไฟฟ้าและอุปกรณ์อิเล็กทรอนิกส์ทั่วไป', icon: '⚡' },
     { id: 7, code: 'GEN', name: 'อื่นๆ', description: 'ครุภัณฑ์ทั่วไปอื่นๆ ที่ไม่อยู่ในหมวดหมู่หลัก', icon: '📦' },
+    { id: 8, code: 'VEH', name: 'ยานพาหนะและขนส่ง', description: 'รถยนต์ รถตู้ รถจักรยานยนต์ และครุภัณฑ์ยานพาหนะส่วนกลาง', icon: '🚐' },
   ];
 
   const catList = categories.length > 0 ? categories : defaultCategories;
@@ -3176,39 +3412,73 @@ function CategoriesPage({ equipments = [], categories = [], fetchAllData, curren
     }
   };
 
-  const handleDeleteCategory = async (cat) => {
+  const handleDeleteCategory = (cat) => {
     const count = equipments.filter(eq => eq.category === cat.name).length;
-    if (count > 0) {
-      if (!window.confirm(`หมวดหมู่ "${cat.name}" มีครุภัณฑ์อยู่ ${count} รายการ ยืนยันที่จะลบหมวดหมู่นี้หรือไม่?`)) return;
-    } else {
-      if (!window.confirm(`ยืนยันการลบหมวดหมู่ "[${cat.code}] ${cat.name}" ?`)) return;
-    }
-    try {
-      await axios.delete(`http://localhost:5000/api/categories/${cat.id}`);
-      if (selectedCatName === cat.name) setSelectedCatName('ทั้งหมด');
-      await fetchAllData();
-    } catch (err) {
-      alert('เกิดข้อผิดพลาดในการลบหมวดหมู่');
-    }
+    const msg = count > 0 
+      ? `หมวดหมู่ "${cat.name}" มีครุภัณฑ์อยู่ ${count} รายการ ยืนยันที่จะลบหมวดหมู่นี้หรือไม่?`
+      : `ยืนยันการลบหมวดหมู่ "[${cat.code}] ${cat.name}" ออกจากระบบ?`;
+    showConfirm({
+      title: 'ยืนยันการลบหมวดหมู่',
+      message: msg,
+      confirmText: 'ลบหมวดหมู่',
+      cancelText: 'ยกเลิก',
+      type: 'danger',
+      onConfirm: async () => {
+        try {
+          await axios.delete(`http://localhost:5000/api/categories/${cat.id}`);
+          if (selectedCatName === cat.name) setSelectedCatName('ทั้งหมด');
+          await fetchAllData();
+        } catch (err) {
+          alert('เกิดข้อผิดพลาดในการลบหมวดหมู่');
+        }
+      }
+    });
   };
 
-  // สรุปสถิติรายหมวดหมู่
+  // สรุปสถิติรายหมวดหมู่ (นับยอดใช้งานจริงแยกจากรายการจำหน่ายแล้ว)
+  const activeEquipments = equipments.filter(eq => eq.status !== 'จำหน่ายแล้ว');
   const catStats = catList.map(cat => {
-    const items = equipments.filter(eq =>
+    const allItems = equipments.filter(eq =>
       eq.category === cat.name ||
       (cat.code === 'IT' && eq.category === 'IT') ||
       (cat.code === 'EL' && eq.category === 'Electronics')
     );
-    const totalValue = items.reduce((sum, eq) => sum + getAssetPrice(eq), 0);
-    const available = items.filter(eq => eq.status === 'พร้อมใช้งาน').length;
-    const repairing = items.filter(eq => eq.status === 'ส่งซ่อม').length;
-    const borrowed = items.filter(eq => eq.status === 'กำลังถูกยืม').length;
-    return { ...cat, count: items.length, totalValue, available, repairing, borrowed, items };
+    const activeItems = allItems.filter(eq => eq.status !== 'จำหน่ายแล้ว');
+    const disposedCount = allItems.length - activeItems.length;
+    const totalValue = activeItems.reduce((sum, eq) => sum + getAssetPrice(eq), 0);
+    const available = activeItems.filter(eq => eq.status === 'พร้อมใช้งาน').length;
+    const repairing = activeItems.filter(eq => eq.status === 'ส่งซ่อม').length;
+    const borrowed = activeItems.filter(eq => eq.status === 'กำลังถูกยืม').length;
+    const otherStatus = activeItems.length - available - repairing - borrowed;
+    return {
+      ...cat,
+      count: activeItems.length,
+      disposedCount,
+      totalValue,
+      available,
+      repairing,
+      borrowed,
+      otherStatus
+    };
   });
 
-  const totalValueAll = equipments.reduce((sum, eq) => sum + getAssetPrice(eq), 0);
+  const filteredCatStats = catStats.filter(cat => {
+    if (!catSearch.trim()) return true;
+    const q = catSearch.trim().toLowerCase();
+    return (
+      (cat.code || '').toLowerCase().includes(q) ||
+      (cat.name || '').toLowerCase().includes(q) ||
+      (cat.description || '').toLowerCase().includes(q)
+    );
+  });
+
+  const totalValueAll = activeEquipments.reduce((sum, eq) => sum + getAssetPrice(eq), 0);
+  const totalAvailableAll = activeEquipments.filter(eq => eq.status === 'พร้อมใช้งาน').length;
+  const totalBorrowedAll = activeEquipments.filter(eq => eq.status === 'กำลังถูกยืม').length;
+  const totalRepairingAll = activeEquipments.filter(eq => eq.status === 'ส่งซ่อม').length;
 
   const displayedEquipments = equipments.filter(eq => {
+    if (!showDisposedInCat && eq.status === 'จำหน่ายแล้ว') return false;
     const matchCat =
       selectedCatName === 'ทั้งหมด' ||
       eq.category === selectedCatName ||
@@ -3223,185 +3493,336 @@ function CategoriesPage({ equipments = [], categories = [], fetchAllData, curren
   });
 
   return (
-    <div className="p-6 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="p-5 md:p-6 space-y-5 max-w-[1440px] mx-auto">
+      {/* Header Bar */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#002D62]">🗃️ หมวดหมู่ครุภัณฑ์</h1>
-          <p className="text-xs text-slate-500 mt-1">จัดการรหัสหมวดหมู่ (Prefix) ตรวจสอบจำนวนและมูลค่าครุภัณฑ์แยกตามประเภท</p>
+          <h1 className="text-xl font-extrabold text-[#002D62] tracking-tight">หมวดหมู่ครุภัณฑ์ & รหัส Prefix</h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            กำหนดรหัสย่อสำหรับสร้างเลขครุภัณฑ์และนำเข้าข้อมูล พร้อมเปรียบเทียบยอดคงเหลือและมูลค่าแต่ละหมวด
+          </p>
         </div>
         {canManage && (
           <button
             onClick={openCreateModal}
-            className="bg-[#005691] hover:bg-[#003B71] text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer"
+            className="bg-[#005691] hover:bg-[#003B71] text-white text-xs font-bold py-2 px-4 rounded-lg shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0"
           >
             <span>+ เพิ่มหมวดหมู่ใหม่</span>
           </button>
         )}
       </div>
 
-      {/* Summary Banner */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-[#005691]">
-          <div className="text-xs text-slate-500 font-semibold">จำนวนหมวดหมู่ทั้งหมด</div>
-          <div className="text-2xl font-extrabold text-[#002D62] mt-1">{catList.length} <span className="text-xs font-normal text-slate-400">หมวดหมู่</span></div>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-emerald-500">
-          <div className="text-xs text-emerald-700 font-semibold">ครุภัณฑ์ในระบบรวม</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">{equipments.length} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-sky-500">
-          <div className="text-xs text-sky-700 font-semibold">มูลค่าครุภัณฑ์รวมทั้งหมด</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">
-            {totalValueAll.toLocaleString('th-TH', { minimumFractionDigits: 2 })} <span className="text-xs font-normal text-slate-400">บาท</span>
+      {/* Unified Summary & Filter Strip (แทนที่การ์ด 3 ใบแบบเดิม) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-slate-500">หมวดหมู่:</span>
+            <span className="text-base font-extrabold text-[#002D62] tabular-nums">{catList.length}</span>
+            <span className="text-slate-400">หมวด</span>
+          </div>
+          <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-slate-500">ใช้งานอยู่:</span>
+            <span className="text-base font-extrabold text-slate-800 tabular-nums">{activeEquipments.length}</span>
+            <span className="text-slate-400">รายการ</span>
+          </div>
+          <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-slate-500">มูลค่ารวม:</span>
+            <span className="text-base font-extrabold text-[#005691] tabular-nums">
+              ฿{totalValueAll.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+            </span>
+          </div>
+          <div className="h-4 w-px bg-slate-200 hidden xl:block" />
+          <div className="flex items-center gap-2 text-[11px] font-semibold">
+            <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-md">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              พร้อมใช้ {totalAvailableAll}
+            </span>
+            {totalBorrowedAll > 0 && (
+              <span className="inline-flex items-center gap-1 text-sky-700 bg-sky-50 border border-sky-200/80 px-2 py-0.5 rounded-md">
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                ถูกยืม {totalBorrowedAll}
+              </span>
+            )}
+            {totalRepairingAll > 0 && (
+              <span className="inline-flex items-center gap-1 text-amber-700 bg-amber-50 border border-amber-200/80 px-2 py-0.5 rounded-md">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                ซ่อม {totalRepairingAll}
+              </span>
+            )}
           </div>
         </div>
+
+        {/* Search Categories */}
+        <div className="relative w-full lg:w-64 shrink-0">
+          <input
+            type="text"
+            placeholder="ค้นหารหัส Prefix หรือชื่อหมวด..."
+            value={catSearch}
+            onChange={e => setCatSearch(e.target.value)}
+            className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 pl-8 text-xs outline-none focus:bg-white focus:ring-2 focus:ring-[#005691]/30 focus:border-[#005691]"
+          />
+          <span className="absolute left-2.5 top-1.5 text-slate-400 text-xs">🔍</span>
+        </div>
       </div>
 
-      {/* Category Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        {catStats.map(cat => {
-          const isSelected = selectedCatName === cat.name;
-          return (
-            <div
-              key={cat.id || cat.code}
-              onClick={() => setSelectedCatName(isSelected ? 'ทั้งหมด' : cat.name)}
-              className={`bg-white rounded-2xl border p-5 shadow-2xs transition cursor-pointer flex flex-col justify-between ${
-                isSelected
-                  ? 'border-[#005691] ring-2 ring-[#005691]/20 bg-sky-50/30'
-                  : 'border-slate-200 hover:border-sky-300 hover:shadow-md'
-              }`}
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="inline-block font-mono font-extrabold text-[11px] px-2 py-0.5 rounded bg-[#002D62] text-white">
-                      {cat.code}
-                    </span>
-                    <h3 className="font-bold text-slate-800 text-sm mt-1.5">{cat.name}</h3>
-                  </div>
-                  {canManage && (
-                    <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
-                      <button
-                        onClick={() => openEditModal(cat)}
-                        className="p-1.5 text-slate-400 hover:text-[#005691] hover:bg-slate-100 rounded-lg transition text-xs cursor-pointer"
-                        title="แก้ไขหมวดหมู่"
-                      >
-                        ✏️
-                      </button>
-                      <button
-                        onClick={() => handleDeleteCategory(cat)}
-                        className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition text-xs cursor-pointer"
-                        title="ลบหมวดหมู่"
-                      >
-                        🗑️
-                      </button>
-                    </div>
-                  )}
-                </div>
-                <p className="text-[11px] text-slate-500 mt-2.5 line-clamp-2 min-h-[32px]">
-                  {cat.description || 'ไม่มีคำอธิบายเพิ่มเติม'}
-                </p>
-              </div>
+      {/* Category Comparison Table */}
+      <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200 text-xs">
+            <thead className="bg-slate-50/90 text-slate-500 font-bold uppercase tracking-wider text-[11px]">
+              <tr>
+                <th className="px-4 py-3 text-left w-32">รหัส (Prefix)</th>
+                <th className="px-4 py-3 text-left">หมวดหมู่ครุภัณฑ์</th>
+                <th className="px-4 py-3 text-right w-28">จำนวน (ชิ้น)</th>
+                <th className="px-4 py-3 text-left w-64">สถานะการใช้งาน</th>
+                <th className="px-4 py-3 text-right w-40">มูลค่ารวม (บาท)</th>
+                <th className="px-4 py-3 text-right w-52">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 bg-white">
+              {filteredCatStats.map(cat => {
+                const isSelected = selectedCatName === cat.name;
+                const pctAvail = cat.count > 0 ? (cat.available / cat.count) * 100 : 0;
+                const pctBorrow = cat.count > 0 ? (cat.borrowed / cat.count) * 100 : 0;
+                const pctRepair = cat.count > 0 ? (cat.repairing / cat.count) * 100 : 0;
+                const pctOther = Math.max(0, 100 - pctAvail - pctBorrow - pctRepair);
 
-              <div className="mt-4 pt-3 border-t border-slate-100 space-y-2 text-xs">
-                <div className="flex justify-between items-center">
-                  <span className="text-slate-500">จำนวนครุภัณฑ์</span>
-                  <span className="font-extrabold text-[#005691] text-sm">{cat.count} รายการ</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-slate-500">มูลค่ารวม</span>
-                  <span className="font-bold text-slate-700">{cat.totalValue.toLocaleString('th-TH')} ฿</span>
-                </div>
-                <div className="flex items-center gap-2 pt-1 text-[10px]">
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">พร้อมใช้ {cat.available}</span>
-                  <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">ยืม {cat.borrowed}</span>
-                  <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">ซ่อม {cat.repairing}</span>
-                </div>
-              </div>
-            </div>
-          );
-        })}
+                return (
+                  <tr
+                    key={cat.id || cat.code}
+                    onClick={() => {
+                      setSelectedCatName(isSelected ? 'ทั้งหมด' : cat.name);
+                      setSearchTerm('');
+                    }}
+                    className={`transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-sky-50/70'
+                        : 'hover:bg-slate-50/80'
+                    }`}
+                  >
+                    {/* Prefix & Format Example */}
+                    <td className="px-4 py-3 align-middle">
+                      <div className="flex items-center gap-2">
+                        <span className={`inline-flex items-center justify-center font-mono font-extrabold text-xs px-2.5 py-1 rounded-md border ${
+                          isSelected
+                            ? 'bg-[#005691] text-white border-[#005691]'
+                            : 'bg-slate-100 text-[#002D62] border-slate-200'
+                        }`}>
+                          {(cat.code || '').toUpperCase()}
+                        </span>
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-400 mt-1">
+                        เช่น KYL-{(cat.code || '').toUpperCase()}-001-2570
+                      </div>
+                    </td>
+
+                    {/* Name & Description */}
+                    <td className="px-4 py-3 align-middle">
+                      <div className="font-bold text-slate-800 text-[13px] flex items-center gap-2">
+                        <span>{cat.name}</span>
+                        {isSelected && (
+                          <span className="text-[10px] font-semibold text-[#005691] bg-sky-100 px-1.5 py-0.5 rounded">
+                            กำลังแสดงรายการ
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">
+                        {cat.description || '-'}
+                      </div>
+                    </td>
+
+                    {/* Count */}
+                    <td className="px-4 py-3 text-right align-middle">
+                      <span className="font-extrabold text-slate-800 text-sm tabular-nums">{cat.count}</span>
+                      {cat.disposedCount > 0 && (
+                        <div className="text-[10px] text-slate-400">จำหน่าย {cat.disposedCount}</div>
+                      )}
+                    </td>
+
+                    {/* Status Bar + Non-zero Badges */}
+                    <td className="px-4 py-3 align-middle">
+                      {cat.count === 0 ? (
+                        <span className="text-[11px] text-slate-400">ยังไม่มีครุภัณฑ์ในหมวด</span>
+                      ) : (
+                        <div className="space-y-1.5">
+                          <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden flex">
+                            {pctAvail > 0 && <div style={{ width: `${pctAvail}%` }} className="bg-emerald-500" />}
+                            {pctBorrow > 0 && <div style={{ width: `${pctBorrow}%` }} className="bg-sky-500" />}
+                            {pctRepair > 0 && <div style={{ width: `${pctRepair}%` }} className="bg-amber-500" />}
+                            {pctOther > 0 && <div style={{ width: `${pctOther}%` }} className="bg-slate-400" />}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px]">
+                            {cat.available > 0 && (
+                              <span className="text-emerald-700 font-semibold">พร้อมใช้ {cat.available}</span>
+                            )}
+                            {cat.borrowed > 0 && (
+                              <span className="text-sky-700 font-semibold">ยืม {cat.borrowed}</span>
+                            )}
+                            {cat.repairing > 0 && (
+                              <span className="text-amber-700 font-semibold">ซ่อม {cat.repairing}</span>
+                            )}
+                            {cat.otherStatus > 0 && (
+                              <span className="text-slate-500 font-semibold">อื่นๆ {cat.otherStatus}</span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </td>
+
+                    {/* Total Value */}
+                    <td className="px-4 py-3 text-right align-middle font-bold text-slate-800 tabular-nums">
+                      {cat.totalValue.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                    </td>
+
+                    {/* Clear Labeled Actions */}
+                    <td className="px-4 py-3 text-right align-middle" onClick={e => e.stopPropagation()}>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedCatName(isSelected ? 'ทั้งหมด' : cat.name);
+                            setSearchTerm('');
+                          }}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#005691] text-white border-[#005691]'
+                              : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          {isSelected ? 'ปิดรายการ' : 'ดูรายการ'}
+                        </button>
+                        {canManage && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(cat)}
+                              className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-white hover:bg-sky-50 text-[#005691] border border-slate-200 hover:border-sky-200 transition cursor-pointer"
+                            >
+                              แก้ไข
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCategory(cat)}
+                              className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 hover:border-rose-200 transition cursor-pointer"
+                            >
+                              ลบ
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {filteredCatStats.length === 0 && (
+                <tr>
+                  <td colSpan="6" className="px-6 py-10 text-center text-slate-400">
+                    ไม่พบหมวดหมู่ที่ตรงกับ "{catSearch}"
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      {/* Equipment List Filtered by Category — แสดงเฉพาะเมื่อคลิกเลือกหมวดหมู่ */}
+      {/* Equipment List Filtered by Category */}
       {selectedCatName !== 'ทั้งหมด' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 flex-wrap">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div className="p-3.5 px-4 bg-slate-50/70 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
               <span className="font-bold text-slate-800 text-sm">
-                รายการครุภัณฑ์ในหมวดหมู่: <span className="text-[#005691]">{selectedCatName}</span>
+                รายการครุภัณฑ์ในหมวด: <span className="text-[#005691]">{selectedCatName}</span>
+                <span className="ml-1.5 text-xs font-normal text-slate-500">({displayedEquipments.length} รายการ)</span>
               </span>
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={showDisposedInCat}
+                  onChange={e => setShowDisposedInCat(e.target.checked)}
+                  className="rounded border-slate-300 text-[#005691] focus:ring-[#005691]"
+                />
+                แสดงรายการที่จำหน่ายแล้วด้วย
+              </label>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="relative w-full sm:w-60">
+                <input
+                  type="text"
+                  placeholder="ค้นหาชื่อ, รหัส, ยี่ห้อ..."
+                  value={searchTerm}
+                  onChange={e => setSearchTerm(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 pl-8 text-xs outline-none focus:ring-2 focus:ring-[#005691]/30 focus:border-[#005691]"
+                />
+                <span className="absolute left-2.5 top-1.5 text-slate-400 text-xs">🔍</span>
+              </div>
               <button
                 onClick={() => setSelectedCatName('ทั้งหมด')}
-                className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                className="text-xs px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer shrink-0"
               >
-                ✕ ปิดตาราง
+                ✕ ปิด
               </button>
-            </div>
-            <div className="relative w-full sm:w-64">
-              <input
-                type="text"
-                placeholder="ค้นหาชื่อ, รหัส, ยี่ห้อ..."
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 pl-9 text-xs outline-none focus:ring-2 focus:ring-[#005691]"
-              />
-              <span className="absolute left-3 top-2.5 text-slate-400 text-xs">🔍</span>
             </div>
           </div>
 
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-100 text-xs">
-              <thead className="bg-slate-50 text-slate-400 uppercase font-semibold">
+              <thead className="bg-slate-50 text-slate-500 font-semibold">
                 <tr>
-                  <th className="px-4 py-3 text-center w-10">ลำดับ</th>
-                  <th className="px-4 py-3 text-left">รหัสครุภัณฑ์</th>
-                  <th className="px-4 py-3 text-left">ชื่อครุภัณฑ์</th>
-                  <th className="px-4 py-3 text-left">หมวดหมู่</th>
-                  <th className="px-4 py-3 text-left">ยี่ห้อ</th>
-                  <th className="px-4 py-3 text-left">หน่วยงาน</th>
-                  <th className="px-4 py-3 text-left">สถานที่</th>
-                  <th className="px-4 py-3 text-right">มูลค่า (บาท)</th>
-                  <th className="px-4 py-3 text-left">สถานะ</th>
-                  <th className="px-4 py-3 text-center">ป้ายรหัส</th>
+                  <th className="px-4 py-2.5 text-center w-12">ลำดับ</th>
+                  <th className="px-4 py-2.5 text-left">รหัสครุภัณฑ์</th>
+                  <th className="px-4 py-2.5 text-left">ชื่อครุภัณฑ์</th>
+                  <th className="px-4 py-2.5 text-left">ยี่ห้อ</th>
+                  <th className="px-4 py-2.5 text-left">หน่วยงาน / สถานที่</th>
+                  <th className="px-4 py-2.5 text-right">มูลค่า (บาท)</th>
+                  <th className="px-4 py-2.5 text-left">สถานะ</th>
+                  <th className="px-4 py-2.5 text-center">ป้ายรหัส</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
                 {displayedEquipments.map((eq, idx) => (
                   <tr key={eq.id} className="hover:bg-slate-50/80 transition">
-                    <td className="px-4 py-3 text-center text-slate-400 font-mono">{idx + 1}</td>
-                    <td className="px-4 py-3 font-mono font-bold text-[#005691]">{getAssetCode(eq)}</td>
-                    <td className="px-4 py-3 font-semibold text-slate-800">{eq.name}</td>
-                    <td className="px-4 py-3 text-slate-600">{eq.category}</td>
-                    <td className="px-4 py-3 text-slate-600">{eq.brand || '-'}</td>
-                    <td className="px-4 py-3 text-slate-600">{getAssetDepartment(eq)}</td>
-                    <td className="px-4 py-3 text-slate-500">{eq.location || '-'}</td>
-                    <td className="px-4 py-3 text-right font-semibold text-slate-700">
+                    <td className="px-4 py-2.5 text-center text-slate-400 font-mono">{idx + 1}</td>
+                    <td className="px-4 py-2.5 font-mono font-bold text-[#005691]">{getAssetCode(eq)}</td>
+                    <td className="px-4 py-2.5 font-semibold text-slate-800">{eq.name}</td>
+                    <td className="px-4 py-2.5 text-slate-600">{eq.brand || '-'}</td>
+                    <td className="px-4 py-2.5 text-slate-600">
+                      <div>{getAssetDepartment(eq)}</div>
+                      {eq.location && <div className="text-[10px] text-slate-400">{eq.location}</div>}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-semibold text-slate-700 tabular-nums">
                       {getAssetPrice(eq).toLocaleString('th-TH', { minimumFractionDigits: 2 })}
                     </td>
-                    <td className="px-4 py-3">
-                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                    <td className="px-4 py-2.5 whitespace-nowrap">
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap ${
                         eq.status === 'พร้อมใช้งาน' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
                         eq.status === 'ส่งซ่อม' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
+                        eq.status === 'กำลังถูกยืม' ? 'bg-sky-50 text-sky-700 border border-sky-200' :
+                        eq.status === 'จำหน่ายแล้ว' ? 'bg-rose-50 text-rose-700 border border-rose-200' :
                         'bg-slate-100 text-slate-600 border border-slate-200'
                       }`}>
                         {eq.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-center">
-                      <button
-                        onClick={() => onOpenSingleTag && onOpenSingleTag(eq)}
-                        className="bg-sky-50 hover:bg-sky-100 text-[#005691] font-semibold px-2.5 py-1 rounded-lg border border-sky-200 text-[11px] cursor-pointer"
-                      >
-                        ป้าย
-                      </button>
+                    <td className="px-4 py-2.5 text-center">
+                      {eq.status === 'จำหน่ายแล้ว' ? (
+                        <span className="text-slate-300">-</span>
+                      ) : (
+                        <button
+                          onClick={() => onOpenSingleTag && onOpenSingleTag(eq)}
+                          className="bg-sky-50 hover:bg-sky-100 text-[#005691] font-semibold px-2.5 py-1 rounded-md border border-sky-200 text-[11px] cursor-pointer"
+                        >
+                          พิมพ์ป้าย
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
                 {displayedEquipments.length === 0 && (
                   <tr>
-                    <td colSpan="10" className="px-6 py-12 text-center text-slate-400">ไม่มีรายการครุภัณฑ์ในหมวดหมู่นี้</td>
+                    <td colSpan="8" className="px-6 py-10 text-center text-slate-400">ไม่มีรายการครุภัณฑ์ในหมวดหมู่นี้</td>
                   </tr>
                 )}
               </tbody>
@@ -3465,7 +3886,7 @@ function CategoriesPage({ equipments = [], categories = [], fetchAllData, curren
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-between">
                 <span className="text-slate-500">ตัวอย่างรหัสครุภัณฑ์ที่จะได้:</span>
                 <span className="font-mono font-extrabold text-sm text-[#005691]">
-                  {(form.code || 'CAT').toUpperCase()}s001
+                  KYL-{(form.code || 'CAT').toUpperCase()}-001-2570
                 </span>
               </div>
 
@@ -3489,11 +3910,13 @@ function CategoriesPage({ equipments = [], categories = [], fetchAllData, curren
 // 5d. หน้าหน่วยงานและสถานที่ (DEPARTMENTS & LOCATIONS PAGE)
 // =========================================================================
 function DepartmentsPage({ equipments = [], departmentsData = [], locationsData = [], fetchAllData, currentUser, onOpenSingleTag }) {
+  const { showConfirm } = useConfirm();
   const isAdmin = currentUser?.role === 'admin';
   const canManage = currentUser?.role === 'admin' || currentUser?.role === 'staff';
   const [activeTab, setActiveTab] = useState('departments'); // 'departments' | 'locations'
   const [selectedDept, setSelectedDept] = useState('ทั้งหมด');
   const [selectedLoc, setSelectedLoc] = useState('ทั้งหมด');
+  const [entitySearch, setEntitySearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
 
   // Modal หน่วยงาน
@@ -3542,9 +3965,12 @@ function DepartmentsPage({ equipments = [], departmentsData = [], locationsData 
     }))
   ];
 
+  const activeEquipments = equipments.filter(eq => eq.status !== 'จำหน่ายแล้ว');
+  const totalValueAll = activeEquipments.reduce((sum, eq) => sum + getAssetPrice(eq), 0);
+
   // สรุปข้อมูลรายหน่วยงาน
   const deptStats = deptList.map(dept => {
-    const items = equipments.filter(eq => getAssetDepartment(eq) === dept.name);
+    const items = activeEquipments.filter(eq => getAssetDepartment(eq) === dept.name);
     const totalValue = items.reduce((sum, eq) => sum + getAssetPrice(eq), 0);
     const available = items.filter(eq => eq.status === 'พร้อมใช้งาน').length;
     const repairing = items.filter(eq => eq.status === 'ส่งซ่อม').length;
@@ -3555,9 +3981,29 @@ function DepartmentsPage({ equipments = [], departmentsData = [], locationsData 
 
   // สรุปข้อมูลรายสถานที่
   const locStats = mergedLocations.map(loc => {
-    const items = equipments.filter(eq => (eq.location || '') === loc.name);
+    const items = activeEquipments.filter(eq => (eq.location || '') === loc.name);
     const totalValue = items.reduce((sum, eq) => sum + getAssetPrice(eq), 0);
     return { ...loc, count: items.length, totalValue };
+  });
+
+  const filteredDeptStats = deptStats.filter(d => {
+    const q = entitySearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (d.name || '').toLowerCase().includes(q) ||
+      (d.building || '').toLowerCase().includes(q) ||
+      (d.description || '').toLowerCase().includes(q)
+    );
+  });
+
+  const filteredLocStats = locStats.filter(l => {
+    const q = entitySearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (l.name || '').toLowerCase().includes(q) ||
+      (l.building || '').toLowerCase().includes(q) ||
+      (l.department || '').toLowerCase().includes(q)
+    );
   });
 
   const openAddDept = () => {
@@ -3596,20 +4042,28 @@ function DepartmentsPage({ equipments = [], departmentsData = [], locationsData 
     }
   };
 
-  const handleDeleteDept = async (dept) => {
+  const handleDeleteDept = (dept) => {
     const eqCount = equipments.filter(eq => getAssetDepartment(eq) === dept.name).length;
     if (eqCount > 0) {
       alert(`ไม่สามารถลบหน่วยงาน "${dept.name}" ได้ เนื่องจากยังมีครุภัณฑ์สังกัดอยู่ ${eqCount} รายการ กรุณาโอนย้ายครุภัณฑ์ไปยังหน่วยงานอื่นก่อน`);
       return;
     }
-    if (!window.confirm(`ยืนยันการลบหน่วยงาน "${dept.name}" ?`)) return;
-    try {
-      await axios.delete(`http://localhost:5000/api/departments/${dept.id}`);
-      if (selectedDept === dept.name) setSelectedDept('ทั้งหมด');
-      await fetchAllData();
-    } catch (err) {
-      alert(err.response?.data?.error || 'เกิดข้อผิดพลาดในการลบหน่วยงาน');
-    }
+    showConfirm({
+      title: 'ยืนยันการลบหน่วยงาน',
+      message: `ยืนยันการลบหน่วยงาน "${dept.name}" ออกจากระบบ? การดำเนินการนี้ไม่สามารถเรียกคืนได้`,
+      confirmText: 'ลบหน่วยงาน',
+      cancelText: 'ยกเลิก',
+      type: 'danger',
+      onConfirm: async () => {
+        try {
+          await axios.delete(`http://localhost:5000/api/departments/${dept.id}`);
+          if (selectedDept === dept.name) setSelectedDept('ทั้งหมด');
+          await fetchAllData();
+        } catch (err) {
+          alert(err.response?.data?.error || 'เกิดข้อผิดพลาดในการลบหน่วยงาน');
+        }
+      }
+    });
   };
 
   const openAddLoc = () => {
@@ -3666,23 +4120,31 @@ function DepartmentsPage({ equipments = [], departmentsData = [], locationsData 
     }
   };
 
-  const handleDeleteLoc = async (loc) => {
+  const handleDeleteLoc = (loc) => {
     const eqCount = equipments.filter(eq => (eq.location || '') === loc.name).length;
     if (loc.isAuto || eqCount > 0) {
       alert(`ไม่สามารถลบสถานที่ "${loc.name}" ได้ เนื่องจากยังมีครุภัณฑ์ติดตั้งอยู่ ${eqCount} รายการ กรุณาโอนย้ายครุภัณฑ์ออกก่อน`);
       return;
     }
-    if (!window.confirm(`ยืนยันการลบสถานที่ "${loc.name}" ?`)) return;
-    try {
-      await axios.delete(`http://localhost:5000/api/locations/${loc.id}`);
-      if (selectedLoc === loc.name) setSelectedLoc('ทั้งหมด');
-      await fetchAllData();
-    } catch (err) {
-      alert(err.response?.data?.error || 'เกิดข้อผิดพลาดในการลบสถานที่');
-    }
+    showConfirm({
+      title: 'ยืนยันการลบสถานที่',
+      message: `ยืนยันการลบสถานที่ "${loc.name}" ออกจากระบบ? การดำเนินการนี้ไม่สามารถเรียกคืนได้`,
+      confirmText: 'ลบสถานที่',
+      cancelText: 'ยกเลิก',
+      type: 'danger',
+      onConfirm: async () => {
+        try {
+          await axios.delete(`http://localhost:5000/api/locations/${loc.id}`);
+          if (selectedLoc === loc.name) setSelectedLoc('ทั้งหมด');
+          await fetchAllData();
+        } catch (err) {
+          alert(err.response?.data?.error || 'เกิดข้อผิดพลาดในการลบสถานที่');
+        }
+      }
+    });
   };
 
-  const displayedEquipments = equipments.filter(eq => {
+  const displayedEquipments = activeEquipments.filter(eq => {
     const matchDept = selectedDept === 'ทั้งหมด' || getAssetDepartment(eq) === selectedDept;
     const matchLoc = selectedLoc === 'ทั้งหมด' || (eq.location || '') === selectedLoc;
     const matchSearch =
@@ -3694,24 +4156,24 @@ function DepartmentsPage({ equipments = [], departmentsData = [], locationsData 
   });
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-5 md:p-6 space-y-5 max-w-[1440px] mx-auto">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#002D62]">หน่วยงานและสถานที่</h1>
-          <p className="text-xs text-slate-500 mt-1">บริหารจัดการโครงสร้างหน่วยงาน/แผนก และสถานที่ติดตั้งครุภัณฑ์ภายในองค์กร</p>
+          <h1 className="text-xl font-extrabold text-[#002D62] tracking-tight">หน่วยงานและสถานที่ติดตั้ง</h1>
+          <p className="text-xs text-slate-500 mt-0.5">บริหารจัดการโครงสร้างหน่วยงาน/แผนก และสถานที่ติดตั้งครุภัณฑ์ภายในองค์กร</p>
         </div>
         {canManage && (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={openAddDept}
-              className="bg-[#005691] hover:bg-[#003B71] text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+              className="bg-[#005691] hover:bg-[#003B71] text-white text-xs font-bold py-2 px-4 rounded-lg shadow-xs transition flex items-center gap-1.5 cursor-pointer"
             >
               <span>+ เพิ่มหน่วยงาน</span>
             </button>
             <button
               onClick={openAddLoc}
-              className="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+              className="bg-white hover:bg-slate-50 text-[#005691] border border-slate-300 text-xs font-bold py-2 px-4 rounded-lg shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
             >
               <span>+ เพิ่มสถานที่/ห้อง</span>
             </button>
@@ -3719,25 +4181,44 @@ function DepartmentsPage({ equipments = [], departmentsData = [], locationsData 
         )}
       </div>
 
-      {/* Summary Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-[#005691]">
-          <div className="text-xs text-slate-500 font-semibold">หน่วยงานทั้งหมด</div>
-          <div className="text-2xl font-extrabold text-[#002D62] mt-1">{deptList.length} <span className="text-xs font-normal text-slate-400">หน่วยงาน</span></div>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-sky-500">
-          <div className="text-xs text-sky-700 font-semibold">สถานที่ / ห้องติดตั้ง</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">{mergedLocations.length} <span className="text-xs font-normal text-slate-400">แห่ง</span></div>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-emerald-500">
-          <div className="text-xs text-emerald-700 font-semibold">ครุภัณฑ์ที่ระบุสถานที่แล้ว</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">
-            {equipments.filter(e => e.location && e.location !== '-').length} <span className="text-xs font-normal text-slate-400">รายการ</span>
+      {/* Unified Summary & Filter Strip */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-slate-500">หน่วยงาน:</span>
+            <span className="text-base font-extrabold text-[#002D62] tabular-nums">{deptList.length}</span>
+            <span className="text-slate-400">แห่ง</span>
+          </div>
+          <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-slate-500">สถานที่/ห้อง:</span>
+            <span className="text-base font-extrabold text-slate-800 tabular-nums">{mergedLocations.length}</span>
+            <span className="text-slate-400">แห่ง</span>
+          </div>
+          <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-slate-500">ครุภัณฑ์ใช้งานอยู่:</span>
+            <span className="text-base font-extrabold text-slate-800 tabular-nums">{activeEquipments.length}</span>
+            <span className="text-slate-400">รายการ</span>
+          </div>
+          <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-slate-500">มูลค่ารวม:</span>
+            <span className="text-sm font-extrabold text-[#005691] tabular-nums">
+              ฿{totalValueAll.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+            </span>
           </div>
         </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-amber-500">
-          <div className="text-xs text-amber-700 font-semibold">ครุภัณฑ์ทั้งหมด</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">{equipments.length} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
+
+        <div className="relative w-full lg:w-72 shrink-0">
+          <input
+            type="text"
+            placeholder={activeTab === 'departments' ? 'ค้นหาชื่อหน่วยงาน, อาคาร...' : 'ค้นหาชื่อห้อง, อาคาร, หน่วยงานสังกัด...'}
+            value={entitySearch}
+            onChange={e => setEntitySearch(e.target.value)}
+            className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 pl-8 text-xs outline-none focus:bg-white focus:ring-2 focus:ring-[#005691]/30 focus:border-[#005691]"
+          />
+          <span className="absolute left-2.5 top-1.5 text-slate-400 text-xs">🔍</span>
         </div>
       </div>
 
@@ -3745,7 +4226,7 @@ function DepartmentsPage({ equipments = [], departmentsData = [], locationsData 
       <div className="border-b border-slate-200 flex gap-8 text-xs font-semibold">
         <button
           onClick={() => setActiveTab('departments')}
-          className={`pb-3 transition flex items-center gap-1.5 cursor-pointer ${
+          className={`pb-2.5 transition flex items-center gap-1.5 cursor-pointer ${
             activeTab === 'departments' ? 'text-[#005691] border-b-2 border-[#005691] font-bold' : 'text-slate-500 hover:text-slate-800'
           }`}
         >
@@ -3753,7 +4234,7 @@ function DepartmentsPage({ equipments = [], departmentsData = [], locationsData 
         </button>
         <button
           onClick={() => setActiveTab('locations')}
-          className={`pb-3 transition flex items-center gap-1.5 cursor-pointer ${
+          className={`pb-2.5 transition flex items-center gap-1.5 cursor-pointer ${
             activeTab === 'locations' ? 'text-[#005691] border-b-2 border-[#005691] font-bold' : 'text-slate-500 hover:text-slate-800'
           }`}
         >
@@ -3761,168 +4242,236 @@ function DepartmentsPage({ equipments = [], departmentsData = [], locationsData 
         </button>
       </div>
 
-      {/* TAB 1: การ์ดหน่วยงาน */}
+      {/* TAB 1: ตารางเปรียบเทียบหน่วยงาน */}
       {activeTab === 'departments' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {deptStats.map(dept => {
-            const isSelected = selectedDept === dept.name;
-            return (
-              <div
-                key={dept.id || dept.name}
-                onClick={() => {
-                  setSelectedDept(isSelected ? 'ทั้งหมด' : dept.name);
-                  setSelectedLoc('ทั้งหมด');
-                }}
-                className={`bg-white rounded-2xl border p-5 shadow-2xs transition cursor-pointer flex flex-col justify-between ${
-                  isSelected
-                    ? 'border-[#005691] ring-2 ring-[#005691]/20 bg-sky-50/30'
-                    : 'border-slate-200 hover:border-sky-300 hover:shadow-md'
-                }`}
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="font-bold text-slate-800 text-sm leading-snug">{dept.name}</h3>
-                      <div className="text-[11px] text-sky-700 font-medium mt-0.5">
-                        {[dept.building, dept.floor].filter(Boolean).join(' • ') || 'ไม่ระบุอาคาร/ชั้น'}
-                      </div>
-                    </div>
-                    {canManage && (
-                      <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
-                        <button
-                          onClick={() => openEditDept(dept)}
-                          className="p-1.5 text-slate-400 hover:text-[#005691] hover:bg-slate-100 rounded-lg text-xs cursor-pointer"
-                          title="แก้ไขหน่วยงาน"
-                        >
-                          ✏️
-                        </button>
-                        <button
-                          onClick={() => handleDeleteDept(dept)}
-                          className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg text-xs cursor-pointer"
-                          title="ลบหน่วยงาน"
-                        >
-                          🗑️
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-2.5 line-clamp-2">
-                    {dept.description || 'หน่วยงานในสังกัดมหาวิทยาลัยสงขลานครินทร์'}
-                  </p>
-                </div>
+        <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-200 text-xs">
+              <thead className="bg-slate-50/90 text-slate-500 font-bold uppercase tracking-wider text-[11px]">
+                <tr>
+                  <th className="px-3 py-2.5 text-left min-w-[200px]">หน่วยงาน / แผนก</th>
+                  <th className="px-3 py-2.5 text-left whitespace-nowrap">อาคาร / ชั้น</th>
+                  <th className="px-3 py-2.5 text-center whitespace-nowrap">ห้อง</th>
+                  <th className="px-3 py-2.5 text-right whitespace-nowrap">ครุภัณฑ์</th>
+                  <th className="px-3 py-2.5 text-left w-36 whitespace-nowrap">สถานะการใช้งาน</th>
+                  <th className="px-3 py-2.5 text-right whitespace-nowrap">มูลค่ารวม (บาท)</th>
+                  <th className="px-3 py-2.5 text-right whitespace-nowrap">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {filteredDeptStats.map(dept => {
+                  const isSelected = selectedDept === dept.name;
+                  const pctAvail = dept.count > 0 ? (dept.available / dept.count) * 100 : 0;
+                  const pctBorrow = dept.count > 0 ? (dept.borrowed / dept.count) * 100 : 0;
+                  const pctRepair = dept.count > 0 ? (dept.repairing / dept.count) * 100 : 0;
+                  const pctOther = Math.max(0, 100 - pctAvail - pctBorrow - pctRepair);
 
-                <div className="mt-4 pt-3 border-t border-slate-100 space-y-2 text-xs">
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500">ครุภัณฑ์ในความดูแล</span>
-                    <span className="font-extrabold text-[#005691] text-sm">{dept.count} รายการ</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-500">มูลค่ารวม</span>
-                    <span className="font-bold text-slate-700">{dept.totalValue.toLocaleString('th-TH')} ฿</span>
-                  </div>
-                  <div className="flex items-center justify-between pt-1 text-[10px]">
-                    <div className="flex gap-1.5">
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">พร้อมใช้ {dept.available}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">ยืม {dept.borrowed}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">ซ่อม {dept.repairing}</span>
-                    </div>
-                    <span className="text-slate-400">{dept.roomCount} ห้อง</span>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+                  return (
+                    <tr
+                      key={dept.id || dept.name}
+                      onClick={() => {
+                        setSelectedDept(isSelected ? 'ทั้งหมด' : dept.name);
+                        setSelectedLoc('ทั้งหมด');
+                      }}
+                      className={`transition cursor-pointer ${isSelected ? 'bg-sky-50/70' : 'hover:bg-slate-50/80'}`}
+                    >
+                      <td className="px-3 py-2.5 align-middle max-w-[240px]">
+                        <div className="font-bold text-slate-800 text-[13px] leading-snug">{dept.name}</div>
+                        {dept.description && (
+                          <div className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">{dept.description}</div>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 align-middle text-slate-600">
+                        {[dept.building, dept.floor].filter(Boolean).join(' • ') || '-'}
+                      </td>
+                      <td className="px-3 py-2.5 align-middle text-center tabular-nums text-slate-600 whitespace-nowrap">
+                        {dept.roomCount} ห้อง
+                      </td>
+                      <td className="px-3 py-2.5 align-middle text-right font-extrabold text-slate-800 tabular-nums whitespace-nowrap">
+                        {dept.count} ชิ้น
+                      </td>
+                      <td className="px-3 py-2.5 align-middle">
+                        {dept.count > 0 ? (
+                          <div className="space-y-1">
+                            <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden flex">
+                              {pctAvail > 0 && <div style={{ width: `${pctAvail}%` }} className="bg-emerald-500" title={`พร้อมใช้ ${dept.available}`} />}
+                              {pctBorrow > 0 && <div style={{ width: `${pctBorrow}%` }} className="bg-sky-500" title={`ถูกยืม ${dept.borrowed}`} />}
+                              {pctRepair > 0 && <div style={{ width: `${pctRepair}%` }} className="bg-amber-500" title={`ส่งซ่อม ${dept.repairing}`} />}
+                              {pctOther > 0 && <div style={{ width: `${pctOther}%` }} className="bg-slate-300" />}
+                            </div>
+                            <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] font-semibold">
+                              {dept.available > 0 && <span className="text-emerald-700">พร้อมใช้ {dept.available}</span>}
+                              {dept.borrowed > 0 && <span className="text-sky-700">ยืม {dept.borrowed}</span>}
+                              {dept.repairing > 0 && <span className="text-amber-700">ซ่อม {dept.repairing}</span>}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">ยังไม่มีรายการ</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 align-middle text-right font-bold text-slate-700 tabular-nums whitespace-nowrap">
+                        {dept.totalValue.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="px-3 py-2.5 align-middle text-right whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            onClick={() => {
+                              setSelectedDept(isSelected ? 'ทั้งหมด' : dept.name);
+                              setSelectedLoc('ทั้งหมด');
+                            }}
+                            className={`px-2 py-1 rounded-md text-[11px] font-semibold border transition cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#005691] text-white border-[#005691]'
+                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            {isSelected ? 'ซ่อนรายการ' : 'ดูรายการ'}
+                          </button>
+                          {canManage && (
+                            <>
+                              <button
+                                onClick={() => openEditDept(dept)}
+                                className="px-2 py-1 rounded-md text-[11px] font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 transition cursor-pointer"
+                              >
+                                แก้ไข
+                              </button>
+                              <button
+                                onClick={() => handleDeleteDept(dept)}
+                                className="px-2 py-1 rounded-md text-[11px] font-semibold bg-white text-rose-600 border border-rose-200 hover:bg-rose-50 transition cursor-pointer"
+                              >
+                                ลบ
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {filteredDeptStats.length === 0 && (
+                  <tr>
+                    <td colSpan="7" className="px-6 py-10 text-center text-slate-400">ไม่พบหน่วยงานที่ตรงกับคำค้นหา</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
-      {/* TAB 2: ตารางและการ์ดสถานที่ติดตั้ง */}
+      {/* TAB 2: ตารางสถานที่ติดตั้ง */}
       {activeTab === 'locations' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {locStats.map(loc => {
-            const isSelected = selectedLoc === loc.name;
-            return (
-              <div
-                key={loc.id || loc.name}
-                onClick={() => {
-                  setSelectedLoc(isSelected ? 'ทั้งหมด' : loc.name);
-                  setSelectedDept('ทั้งหมด');
-                }}
-                className={`bg-white rounded-2xl border p-5 shadow-2xs transition cursor-pointer flex flex-col justify-between ${
-                  isSelected
-                    ? 'border-sky-600 ring-2 ring-sky-500/20 bg-sky-50/30'
-                    : 'border-slate-200 hover:border-sky-300 hover:shadow-md'
-                }`}
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="font-bold text-slate-800 text-sm">{loc.name}</h3>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
-                        {[loc.building, loc.floor].filter(Boolean).join(' • ') || 'ไม่ระบุอาคาร/ชั้น'}
-                      </div>
-                    </div>
-                    {canManage && (
-                      <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
-                        <button
-                          onClick={() => openEditLoc(loc)}
-                          className="p-1.5 text-slate-400 hover:text-[#005691] hover:bg-slate-100 rounded-lg text-xs cursor-pointer"
-                          title="แก้ไขสถานที่"
-                        >
-                          ✏️
-                        </button>
-                        {!loc.isAuto && (
+        <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-200 text-xs">
+              <thead className="bg-slate-50/90 text-slate-500 font-bold uppercase tracking-wider text-[11px]">
+                <tr>
+                  <th className="px-4 py-3 text-left">สถานที่ติดตั้ง / ห้อง</th>
+                  <th className="px-4 py-3 text-left w-44">อาคาร / ชั้น</th>
+                  <th className="px-4 py-3 text-left">หน่วยงานสังกัด</th>
+                  <th className="px-4 py-3 text-right w-28">ครุภัณฑ์ (ชิ้น)</th>
+                  <th className="px-4 py-3 text-right w-36">มูลค่ารวม (บาท)</th>
+                  <th className="px-4 py-3 text-right w-48">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {filteredLocStats.map(loc => {
+                  const isSelected = selectedLoc === loc.name;
+                  return (
+                    <tr
+                      key={loc.id || loc.name}
+                      onClick={() => {
+                        setSelectedLoc(isSelected ? 'ทั้งหมด' : loc.name);
+                        setSelectedDept('ทั้งหมด');
+                      }}
+                      className={`transition cursor-pointer ${isSelected ? 'bg-sky-50/70' : 'hover:bg-slate-50/80'}`}
+                    >
+                      <td className="px-4 py-3 align-middle">
+                        <div className="font-bold text-slate-800 text-[13px]">{loc.name}</div>
+                        {loc.note && <div className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">{loc.note}</div>}
+                      </td>
+                      <td className="px-4 py-3 align-middle text-slate-600">
+                        {[loc.building, loc.floor].filter(Boolean).join(' • ') || '-'}
+                      </td>
+                      <td className="px-4 py-3 align-middle font-medium text-slate-700">
+                        {loc.department || '-'}
+                      </td>
+                      <td className="px-4 py-3 align-middle text-right font-extrabold text-slate-800 tabular-nums">
+                        {loc.count}
+                      </td>
+                      <td className="px-4 py-3 align-middle text-right font-bold text-slate-700 tabular-nums whitespace-nowrap">
+                        {loc.totalValue.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="px-4 py-3 align-middle text-right whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                        <div className="inline-flex items-center gap-1.5">
                           <button
-                            onClick={() => handleDeleteLoc(loc)}
-                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg text-xs cursor-pointer"
-                            title="ลบสถานที่"
+                            onClick={() => {
+                              setSelectedLoc(isSelected ? 'ทั้งหมด' : loc.name);
+                              setSelectedDept('ทั้งหมด');
+                            }}
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#005691] text-white border-[#005691]'
+                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                            }`}
                           >
-                            🗑️
+                            {isSelected ? 'ซ่อนรายการ' : 'ดูรายการ'}
                           </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  <div className="mt-2.5 text-[11px] text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100 truncate">
-                    สังกัด: <span className="font-semibold">{loc.department || '-'}</span>
-                  </div>
-                  {loc.note && (
-                    <p className="text-[11px] text-slate-400 mt-2 line-clamp-1">{loc.note}</p>
-                  )}
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center text-xs">
-                  <div>
-                    <span className="text-slate-500">ครุภัณฑ์ที่ติดตั้ง: </span>
-                    <span className="font-extrabold text-[#005691]">{loc.count} รายการ</span>
-                  </div>
-                  <span className="font-bold text-slate-700">{loc.totalValue.toLocaleString('th-TH')} ฿</span>
-                </div>
-              </div>
-            );
-          })}
+                          {canManage && (
+                            <>
+                              <button
+                                onClick={() => openEditLoc(loc)}
+                                className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 transition cursor-pointer"
+                              >
+                                แก้ไข
+                              </button>
+                              {!loc.isAuto && (
+                                <button
+                                  onClick={() => handleDeleteLoc(loc)}
+                                  className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-white text-rose-600 border border-rose-200 hover:bg-rose-50 transition cursor-pointer"
+                                >
+                                  ลบ
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {filteredLocStats.length === 0 && (
+                  <tr>
+                    <td colSpan="6" className="px-6 py-10 text-center text-slate-400">ไม่พบสถานที่ที่ตรงกับคำค้นหา</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
       {/* ตารางแสดงครุภัณฑ์ตามหน่วยงาน/สถานที่ที่คลิกเลือกเท่านั้น */}
       {(selectedDept !== 'ทั้งหมด' || selectedLoc !== 'ทั้งหมด') && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div className="p-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
             <div className="flex items-center gap-2 flex-wrap text-xs">
               {selectedDept !== 'ทั้งหมด' && (
-                <span className="px-2.5 py-1 rounded-lg bg-sky-50 text-[#005691] font-bold border border-sky-200">
+                <span className="px-2.5 py-1 rounded-md bg-sky-50 text-[#005691] font-bold border border-sky-200">
                   หน่วยงาน: {selectedDept}
                 </span>
               )}
               {selectedLoc !== 'ทั้งหมด' && (
-                <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold">
+                <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 font-bold border border-slate-200">
                   สถานที่: {selectedLoc}
                 </span>
               )}
+              <span className="text-slate-500 tabular-nums">({displayedEquipments.length} รายการ)</span>
               <button
                 onClick={() => { setSelectedDept('ทั้งหมด'); setSelectedLoc('ทั้งหมด'); }}
-                className="text-[11px] px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 font-semibold cursor-pointer"
+                className="text-[11px] px-2.5 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold border border-rose-200 cursor-pointer"
               >
-                ✕ ปิดตาราง
+                ปิดตาราง
               </button>
             </div>
             <div className="relative w-full sm:w-64">
@@ -3931,54 +4480,55 @@ function DepartmentsPage({ equipments = [], departmentsData = [], locationsData 
                 placeholder="ค้นหาชื่อ, รหัส, สถานที่..."
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 pl-9 text-xs outline-none focus:ring-2 focus:ring-[#005691]"
+                className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 pl-8 text-xs outline-none focus:ring-2 focus:ring-[#005691]/30 focus:border-[#005691]"
               />
-              <span className="absolute left-3 top-2.5 text-slate-400 text-xs">🔍</span>
+              <span className="absolute left-2.5 top-1.5 text-slate-400 text-xs">🔍</span>
             </div>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-xs">
-              <thead className="bg-slate-50 text-slate-400 uppercase font-semibold">
+            <table className="min-w-full divide-y divide-slate-200 text-xs">
+              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
                 <tr>
-                  <th className="px-4 py-3 text-center w-10">ลำดับ</th>
-                  <th className="px-4 py-3 text-left">รหัสครุภัณฑ์</th>
+                  <th className="px-4 py-3 text-center w-12">ลำดับ</th>
+                  <th className="px-4 py-3 text-left w-28">รหัสครุภัณฑ์</th>
                   <th className="px-4 py-3 text-left">ชื่อครุภัณฑ์</th>
                   <th className="px-4 py-3 text-left">หมวดหมู่</th>
                   <th className="px-4 py-3 text-left">หน่วยงานรับผิดชอบ</th>
                   <th className="px-4 py-3 text-left">สถานที่ติดตั้ง</th>
-                  <th className="px-4 py-3 text-right">มูลค่า (บาท)</th>
-                  <th className="px-4 py-3 text-left">สถานะ</th>
-                  <th className="px-4 py-3 text-center">ป้ายรหัส</th>
+                  <th className="px-4 py-3 text-right w-28">มูลค่า (บาท)</th>
+                  <th className="px-4 py-3 text-left w-28">สถานะ</th>
+                  <th className="px-4 py-3 text-center w-20">ป้ายรหัส</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
                 {displayedEquipments.map((eq, idx) => (
                   <tr key={eq.id} className="hover:bg-slate-50/80 transition">
                     <td className="px-4 py-3 text-center text-slate-400 font-mono">{idx + 1}</td>
-                    <td className="px-4 py-3 font-mono font-bold text-[#005691]">{getAssetCode(eq)}</td>
+                    <td className="px-4 py-3 font-mono font-bold text-[#005691] whitespace-nowrap">{getAssetCode(eq)}</td>
                     <td className="px-4 py-3 font-semibold text-slate-800">{eq.name}</td>
                     <td className="px-4 py-3 text-slate-500">{eq.category}</td>
                     <td className="px-4 py-3 text-slate-700 font-medium">{getAssetDepartment(eq)}</td>
                     <td className="px-4 py-3 text-sky-700 font-medium">{eq.location || '-'}</td>
-                    <td className="px-4 py-3 text-right font-semibold text-slate-700">
+                    <td className="px-4 py-3 text-right font-semibold text-slate-700 tabular-nums whitespace-nowrap">
                       {getAssetPrice(eq).toLocaleString('th-TH', { minimumFractionDigits: 2 })}
                     </td>
-                    <td className="px-4 py-3">
-                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap ${
                         eq.status === 'พร้อมใช้งาน' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
                         eq.status === 'ส่งซ่อม' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
+                        eq.status === 'กำลังถูกยืม' ? 'bg-sky-50 text-sky-700 border border-sky-200' :
                         'bg-slate-100 text-slate-600 border border-slate-200'
                       }`}>
                         {eq.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-center">
+                    <td className="px-4 py-3 text-center whitespace-nowrap">
                       <button
                         onClick={() => onOpenSingleTag && onOpenSingleTag(eq)}
-                        className="bg-sky-50 hover:bg-sky-100 text-[#005691] font-semibold px-2.5 py-1 rounded-lg border border-sky-200 text-[11px] cursor-pointer"
+                        className="bg-sky-50 hover:bg-sky-100 text-[#005691] font-semibold px-2.5 py-1 rounded-md border border-sky-200 text-[11px] cursor-pointer"
                       >
-                        ป้าย
+                        พิมพ์ป้าย
                       </button>
                     </td>
                   </tr>
@@ -4155,6 +4705,7 @@ function DepartmentsPage({ equipments = [], departmentsData = [], locationsData 
 function AuditPage({ equipments = [], audits = [], fetchAllData, currentUser }) {
   const isAdmin = currentUser?.role === 'admin';
   const canManage = currentUser?.role === 'admin' || currentUser?.role === 'staff';
+  const canAudit = canManage || currentUser?.role === 'committee';
   const [fiscalYear, setFiscalYear] = useState('2569');
   const [activeTab, setActiveTab] = useState('checklist'); // 'checklist' | 'history'
   const [searchTerm, setSearchTerm] = useState('');
@@ -4181,10 +4732,11 @@ function AuditPage({ equipments = [], audits = [], fetchAllData, currentUser }) 
     });
 
   const activeEquipments = equipments.filter(e => e.status !== 'จำหน่ายแล้ว');
-  const auditedCount = activeEquipments.filter(e => !!latestAuditByEqId[e.id]).length;
+  const activeAudits = activeEquipments.map(e => latestAuditByEqId[e.id]).filter(Boolean);
+  const auditedCount = activeAudits.length;
   const pendingCount = activeEquipments.length - auditedCount;
-  const foundNormalCount = Object.values(latestAuditByEqId).filter(a => a.audit_status === 'พบปกติ').length;
-  const issueCount = Object.values(latestAuditByEqId).filter(a => a.audit_status !== 'พบปกติ').length;
+  const foundNormalCount = activeAudits.filter(a => a.audit_status === 'พบปกติ').length;
+  const issueCount = activeAudits.filter(a => a.audit_status !== 'พบปกติ').length;
   const progressPercent = activeEquipments.length > 0 ? Math.round((auditedCount / activeEquipments.length) * 100) : 0;
 
   const allDepts = Array.from(new Set(activeEquipments.map(e => getAssetDepartment(e)).filter(Boolean)));
@@ -4248,19 +4800,19 @@ function AuditPage({ equipments = [], audits = [], fetchAllData, currentUser }) 
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-5 md:p-6 space-y-5 max-w-[1440px] mx-auto">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#002D62]">📋 ตรวจนับครุภัณฑ์ประจำปี</h1>
-          <p className="text-xs text-slate-500 mt-1">ตรวจสอบสภาพและสถานะการคงอยู่ของครุภัณฑ์ตามรอบปีงบประมาณ ม.อ.</p>
+          <h1 className="text-xl font-extrabold text-[#002D62] tracking-tight">ตรวจนับครุภัณฑ์ประจำปี</h1>
+          <p className="text-xs text-slate-500 mt-0.5">ตรวจสอบสภาพและสถานะการคงอยู่ของครุภัณฑ์ตามรอบปีงบประมาณ ม.อ.</p>
         </div>
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex items-center gap-2 text-xs shrink-0">
           <span className="font-bold text-slate-600">ปีงบประมาณ:</span>
           <select
             value={fiscalYear}
             onChange={e => setFiscalYear(e.target.value)}
-            className="bg-white border border-slate-300 rounded-xl px-3.5 py-2 font-bold text-[#002D62] outline-none focus:ring-2 focus:ring-[#005691]"
+            className="bg-white border border-slate-300 rounded-lg px-3 py-1.5 font-bold text-[#002D62] outline-none focus:ring-2 focus:ring-[#005691]/30 focus:border-[#005691]"
           >
             <option value="2569">พ.ศ. 2569</option>
             <option value="2570">พ.ศ. 2570</option>
@@ -4269,36 +4821,64 @@ function AuditPage({ equipments = [], audits = [], fetchAllData, currentUser }) 
         </div>
       </div>
 
-      {/* Progress Banner & Stats */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-3">
-        <div className="flex justify-between items-center text-xs">
-          <span className="font-bold text-slate-700">ความคืบหน้าการตรวจนับครุภัณฑ์ ปีงบประมาณ {fiscalYear}</span>
-          <span className="font-extrabold text-[#005691] text-sm">{auditedCount} / {activeEquipments.length} รายการ ({progressPercent}%)</span>
+      {/* Unified Progress & Summary Strip */}
+      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-slate-700">ความคืบหน้าการตรวจนับ ปีงบประมาณ {fiscalYear}</span>
+            <span className="font-extrabold text-[#005691] tabular-nums">
+              {auditedCount} / {activeEquipments.length} รายการ ({progressPercent}%)
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => { setActiveTab('checklist'); setAuditFilter('ทั้งหมด'); }}
+              className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
+                auditFilter === 'ทั้งหมด'
+                  ? 'bg-[#002D62] text-white'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              ทั้งหมด <span className="tabular-nums">{activeEquipments.length}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setActiveTab('checklist'); setAuditFilter('ตรวจแล้ว'); }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md transition cursor-pointer ${
+                auditFilter === 'ตรวจแล้ว'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200/80 hover:bg-emerald-100'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${auditFilter === 'ตรวจแล้ว' ? 'bg-white' : 'bg-emerald-500'}`} />
+              ตรวจแล้ว <span className="tabular-nums">{auditedCount}</span>
+              <span className="opacity-80 font-normal">(พบปกติ {foundNormalCount})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setActiveTab('checklist'); setAuditFilter('ยังไม่ตรวจ'); }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md transition cursor-pointer ${
+                auditFilter === 'ยังไม่ตรวจ'
+                  ? 'bg-slate-700 text-white'
+                  : 'bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200'
+              }`}
+            >
+              รอตรวจนับ <span className="tabular-nums">{pendingCount}</span>
+            </button>
+            {issueCount > 0 && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200/80">
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                ชำรุด/สูญหาย <span className="tabular-nums">{issueCount}</span>
+              </span>
+            )}
+          </div>
         </div>
-        <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+        <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
           <div
-            className="h-full bg-gradient-to-r from-[#005691] to-emerald-500 transition-all duration-300"
+            className="h-full bg-[#005691] transition-all duration-300"
             style={{ width: `${progressPercent}%` }}
           />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-[#005691]">
-          <div className="text-xs text-slate-500 font-semibold">ตรวจนับแล้ว</div>
-          <div className="text-2xl font-extrabold text-[#002D62] mt-1">{auditedCount} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-slate-400">
-          <div className="text-xs text-slate-500 font-semibold">รอตรวจนับ</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">{pendingCount} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-emerald-500">
-          <div className="text-xs text-emerald-700 font-semibold">พบปกติ</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">{foundNormalCount} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-rose-500">
-          <div className="text-xs text-rose-700 font-semibold">ชำรุด / สูญหาย / รอจำหน่าย</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">{issueCount} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
         </div>
       </div>
 
@@ -4306,67 +4886,68 @@ function AuditPage({ equipments = [], audits = [], fetchAllData, currentUser }) 
       <div className="border-b border-slate-200 flex gap-8 text-xs font-semibold">
         <button
           onClick={() => setActiveTab('checklist')}
-          className={`pb-3 transition cursor-pointer ${
+          className={`pb-2.5 transition cursor-pointer ${
             activeTab === 'checklist' ? 'text-[#005691] border-b-2 border-[#005691] font-bold' : 'text-slate-500 hover:text-slate-800'
           }`}
         >
-          📋 รายการตรวจนับครุภัณฑ์ ({activeEquipments.length})
+          รายการตรวจนับครุภัณฑ์ ({activeEquipments.length})
         </button>
         <button
           onClick={() => setActiveTab('history')}
-          className={`pb-3 transition cursor-pointer ${
+          className={`pb-2.5 transition cursor-pointer ${
             activeTab === 'history' ? 'text-[#005691] border-b-2 border-[#005691] font-bold' : 'text-slate-500 hover:text-slate-800'
           }`}
         >
-          🕒 ประวัติบันทึกการตรวจนับทั้งหมด ({audits.length})
+          ประวัติบันทึกการตรวจนับทั้งหมด ({audits.length})
         </button>
       </div>
 
       {activeTab === 'checklist' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div className="p-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
             <div className="relative flex-1 max-w-sm">
               <input
                 type="text"
                 placeholder="ค้นหาชื่อ, รหัสครุภัณฑ์, สถานที่..."
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 pl-9 text-xs outline-none focus:ring-2 focus:ring-[#005691]"
+                className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 pl-8 text-xs outline-none focus:ring-2 focus:ring-[#005691]/30 focus:border-[#005691]"
               />
-              <span className="absolute left-3 top-2.5 text-slate-400 text-xs">🔍</span>
+              <span className="absolute left-2.5 top-1.5 text-slate-400 text-xs">🔍</span>
             </div>
             <div className="flex items-center gap-2 flex-wrap text-xs">
               <select
                 value={auditFilter}
                 onChange={e => setAuditFilter(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none"
+                className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 outline-none focus:ring-2 focus:ring-[#005691]/30"
               >
-                <option value="ทั้งหมด">สถานะตรวจนับทั้งหมด ▾</option>
-                <option value="ยังไม่ตรวจ">⏳ ยังไม่ตรวจนับ</option>
-                <option value="ตรวจแล้ว">✅ ตรวจนับแล้ว</option>
+                <option value="ทั้งหมด">สถานะตรวจนับทั้งหมด</option>
+                <option value="ยังไม่ตรวจ">ยังไม่ตรวจนับ</option>
+                <option value="ตรวจแล้ว">ตรวจนับแล้ว</option>
               </select>
               <select
                 value={deptFilter}
                 onChange={e => setDeptFilter(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none"
+                className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 outline-none focus:ring-2 focus:ring-[#005691]/30"
               >
-                <option value="ทั้งหมด">ทุกหน่วยงาน ▾</option>
+                <option value="ทั้งหมด">ทุกหน่วยงาน</option>
                 {allDepts.map(d => <option key={d} value={d}>{d}</option>)}
               </select>
+              <span className="text-slate-500 tabular-nums">{filteredEquipments.length} รายการ</span>
             </div>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-xs">
-              <thead className="bg-slate-50 text-slate-400 uppercase font-semibold">
+            <table className="min-w-full divide-y divide-slate-200 text-xs">
+              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
                 <tr>
-                  <th className="px-4 py-3 text-center w-10">ลำดับ</th>
-                  <th className="px-4 py-3 text-left">รหัสครุภัณฑ์</th>
+                  <th className="px-4 py-3 text-center w-12">ลำดับ</th>
+                  <th className="px-4 py-3 text-left w-28">รหัสครุภัณฑ์</th>
                   <th className="px-4 py-3 text-left">ชื่อครุภัณฑ์</th>
                   <th className="px-4 py-3 text-left">หน่วยงาน / สถานที่</th>
-                  <th className="px-4 py-3 text-left">ผลการตรวจนับ (ปี {fiscalYear})</th>
-                  <th className="px-4 py-3 text-left">ผู้ตรวจ / วันเวลา</th>
-                  <th className="px-4 py-3 text-center">บันทึกผลตรวจนับ</th>
+                  <th className="px-4 py-3 text-left w-36">ผลการตรวจ (ปี {fiscalYear})</th>
+                  <th className="px-4 py-3 text-left w-40">ผู้ตรวจ / วันเวลา</th>
+                  <th className="px-4 py-3 text-center w-44">บันทึกผลตรวจนับ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
@@ -4375,32 +4956,36 @@ function AuditPage({ equipments = [], audits = [], fetchAllData, currentUser }) 
                   return (
                     <tr key={eq.id} className="hover:bg-slate-50/80 transition">
                       <td className="px-4 py-3 text-center text-slate-400 font-mono">{idx + 1}</td>
-                      <td className="px-4 py-3 font-mono font-bold text-[#005691]">{getAssetCode(eq)}</td>
+                      <td className="px-4 py-3 font-mono font-bold text-[#005691] whitespace-nowrap">{getAssetCode(eq)}</td>
                       <td className="px-4 py-3">
                         <div className="font-semibold text-slate-800">{eq.name}</div>
                         <div className="text-[11px] text-slate-400">{eq.category}</div>
                       </td>
                       <td className="px-4 py-3 text-slate-600">
                         <div className="font-medium">{getAssetDepartment(eq)}</div>
-                        <div className="text-[11px] text-slate-400">📍 {eq.location || '-'}</div>
+                        <div className="text-[11px] text-slate-400">{eq.location || '-'}</div>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3 whitespace-nowrap">
                         {audit ? (
                           <div>
-                            <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 ${
+                            <span className={`px-2 py-0.5 rounded text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap ${
                               audit.audit_status === 'พบปกติ'
                                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                 : audit.audit_status === 'ชำรุด'
                                 ? 'bg-amber-50 text-amber-700 border border-amber-200'
                                 : 'bg-rose-50 text-rose-700 border border-rose-200'
                             }`}>
-                              {audit.audit_status === 'พบปกติ' ? '✅' : '⚠️'} {audit.audit_status}
+                              <span className={`w-1.5 h-1.5 rounded-full ${
+                                audit.audit_status === 'พบปกติ' ? 'bg-emerald-500' :
+                                audit.audit_status === 'ชำรุด' ? 'bg-amber-500' : 'bg-rose-500'
+                              }`} />
+                              {audit.audit_status}
                             </span>
-                            {audit.note && <div className="text-[11px] text-slate-400 mt-1">{audit.note}</div>}
+                            {audit.note && <div className="text-[11px] text-slate-400 mt-1 max-w-[160px] truncate">{audit.note}</div>}
                           </div>
                         ) : (
-                          <span className="px-2.5 py-1 rounded-full text-[11px] bg-slate-100 text-slate-500 border border-slate-200">
-                            ⏳ รอตรวจนับ
+                          <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-500 border border-slate-200 whitespace-nowrap">
+                            รอตรวจนับ
                           </span>
                         )}
                       </td>
@@ -4408,27 +4993,27 @@ function AuditPage({ equipments = [], audits = [], fetchAllData, currentUser }) 
                         {audit ? (
                           <div>
                             <div className="font-medium text-slate-700">{audit.auditor}</div>
-                            <div className="text-[10px] text-slate-400">
+                            <div className="text-[10px] text-slate-400 tabular-nums">
                               {new Date(audit.audited_at).toLocaleString('th-TH')}
                             </div>
                           </div>
                         ) : '-'}
                       </td>
                       <td className="px-4 py-3 text-center whitespace-nowrap">
-                        {canManage ? (
+                        {canAudit ? (
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               onClick={() => handleQuickAudit(eq, 'พบปกติ')}
-                              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-2.5 py-1.5 rounded-lg text-[11px] transition cursor-pointer"
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-2.5 py-1.5 rounded-lg text-[11px] transition cursor-pointer whitespace-nowrap"
                               title="กดยืนยันพบครุภัณฑ์ปกติ"
                             >
-                              ✓ พบปกติ
+                              พบปกติ
                             </button>
                             <button
                               onClick={() => openAuditModal(eq)}
-                              className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-2.5 py-1.5 rounded-lg text-[11px] transition cursor-pointer"
+                              className="bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-semibold px-2.5 py-1.5 rounded-lg text-[11px] transition cursor-pointer whitespace-nowrap"
                             >
-                              📝 ระบุผลละเอียด
+                              ระบุผล
                             </button>
                           </div>
                         ) : '-'}
@@ -4448,31 +5033,31 @@ function AuditPage({ equipments = [], audits = [], fetchAllData, currentUser }) 
       )}
 
       {activeTab === 'history' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-xs">
-              <thead className="bg-slate-50 text-slate-400 uppercase font-semibold">
+            <table className="min-w-full divide-y divide-slate-200 text-xs">
+              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
                 <tr>
-                  <th className="px-4 py-3 text-center w-10">ลำดับ</th>
-                  <th className="px-4 py-3 text-left">ปีงบ</th>
-                  <th className="px-4 py-3 text-left">รหัส</th>
+                  <th className="px-4 py-3 text-center w-12">ลำดับ</th>
+                  <th className="px-4 py-3 text-left w-20">ปีงบ</th>
+                  <th className="px-4 py-3 text-left w-28">รหัส</th>
                   <th className="px-4 py-3 text-left">ชื่อครุภัณฑ์</th>
-                  <th className="px-4 py-3 text-left">ผลการตรวจ</th>
+                  <th className="px-4 py-3 text-left w-28">ผลการตรวจ</th>
                   <th className="px-4 py-3 text-left">สถานที่พบจริง</th>
                   <th className="px-4 py-3 text-left">ผู้ตรวจนับ</th>
                   <th className="px-4 py-3 text-left">หมายเหตุ</th>
-                  <th className="px-4 py-3 text-left">วัน-เวลา</th>
+                  <th className="px-4 py-3 text-left w-36">วัน-เวลา</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
                 {audits.map((a, idx) => (
                   <tr key={a.id} className="hover:bg-slate-50/80">
                     <td className="px-4 py-3 text-center text-slate-400 font-mono">{idx + 1}</td>
-                    <td className="px-4 py-3 font-semibold text-slate-700">{a.fiscal_year}</td>
-                    <td className="px-4 py-3 font-mono font-bold text-[#005691]">{a.equipment_code}</td>
+                    <td className="px-4 py-3 font-semibold text-slate-700 tabular-nums">{a.fiscal_year}</td>
+                    <td className="px-4 py-3 font-mono font-bold text-[#005691] whitespace-nowrap">{a.equipment_code}</td>
                     <td className="px-4 py-3 font-semibold text-slate-800">{a.equipment_name}</td>
-                    <td className="px-4 py-3">
-                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap ${
                         a.audit_status === 'พบปกติ'
                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                           : 'bg-amber-50 text-amber-700 border border-amber-200'
@@ -4578,9 +5163,11 @@ function AuditPage({ equipments = [], audits = [], fetchAllData, currentUser }) 
 // 5f. หน้าจำหน่ายครุภัณฑ์ (DISPOSAL PAGE)
 // =========================================================================
 function DisposalPage({ equipments = [], disposals = [], fetchAllData, currentUser }) {
+  const { showConfirm } = useConfirm();
   const isAdmin = currentUser?.role === 'admin';
   const canManage = currentUser?.role === 'admin' || currentUser?.role === 'staff';
   const [activeTab, setActiveTab] = useState('records'); // 'records' | 'select'
+  const [statusFilter, setStatusFilter] = useState('ทั้งหมด'); // 'ทั้งหมด' | 'รอจำหน่าย' | 'จำหน่ายแล้ว'
   const [searchTerm, setSearchTerm] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedEq, setSelectedEq] = useState(null);
@@ -4589,7 +5176,7 @@ function DisposalPage({ equipments = [], disposals = [], fetchAllData, currentUs
   const [form, setForm] = useState({
     equipment_id: '',
     disposal_method: 'ขายทอดตลาด',
-    reason: 'เสื่อมสภาพจากการใช้งานตามอายุ ไม่คุ้มค่าในการซ่อมบำรุง',
+    reason: '',
     committee: currentUser?.full_name || currentUser?.username || 'ผู้ดูแลระบบ',
     sale_price: '0',
     doc_no: '',
@@ -4610,7 +5197,7 @@ function DisposalPage({ equipments = [], disposals = [], fetchAllData, currentUs
     setForm({
       equipment_id: target ? target.id : '',
       disposal_method: 'ขายทอดตลาด',
-      reason: 'เสื่อมสภาพจากการใช้งานตามอายุ ไม่คุ้มค่าในการซ่อมบำรุง',
+      reason: '',
       committee: currentUser?.full_name || currentUser?.username || 'ผู้ดูแลระบบ',
       sale_price: '0',
       doc_no: `มอ.301/${new Date().getFullYear() + 543}`,
@@ -4631,59 +5218,119 @@ function DisposalPage({ equipments = [], disposals = [], fetchAllData, currentUs
     }
   };
 
-  const handleApproveDisposal = async (disp) => {
-    if (!window.confirm(`ยืนยันอนุมัติการจำหน่ายครุภัณฑ์ "${disp.equipment_name}" ออกจากระบบบัญชี?`)) return;
-    try {
-      await axios.put(`http://localhost:5000/api/disposals/${disp.id}/approve`);
-      await fetchAllData();
-    } catch (err) {
-      alert('เกิดข้อผิดพลาดในการอนุมัติจำหน่าย');
-    }
+  const handleApproveDisposal = (disp) => {
+    showConfirm({
+      title: 'ยืนยันอนุมัติการจำหน่ายครุภัณฑ์',
+      message: `ยืนยันอนุมัติการจำหน่ายครุภัณฑ์ "${disp.equipment_name}" ออกจากระบบบัญชี? รายการจะเปลี่ยนสถานะเป็นจำหน่ายเรียบร้อย`,
+      confirmText: 'อนุมัติจำหน่าย',
+      cancelText: 'ยกเลิก',
+      type: 'danger',
+      onConfirm: async () => {
+        try {
+          await axios.put(`http://localhost:5000/api/disposals/${disp.id}/approve`);
+          await fetchAllData();
+        } catch (err) {
+          alert('เกิดข้อผิดพลาดในการอนุมัติจำหน่าย');
+        }
+      }
+    });
   };
+
+  const filteredDisposals = disposals.filter(d => {
+    const matchStatus = statusFilter === 'ทั้งหมด' || d.disposal_status === statusFilter;
+    const q = searchTerm.trim().toLowerCase();
+    const matchSearch =
+      !q ||
+      (d.equipment_name || '').toLowerCase().includes(q) ||
+      (d.equipment_code || '').toLowerCase().includes(q) ||
+      (d.doc_no || '').toLowerCase().includes(q) ||
+      (d.reason || '').toLowerCase().includes(q);
+    return matchStatus && matchSearch;
+  });
 
   const filteredCandidates = availableForDisposal.filter(eq =>
     !searchTerm ||
     eq.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    getAssetCode(eq).toLowerCase().includes(searchTerm.toLowerCase())
+    getAssetCode(eq).toLowerCase().includes(searchTerm.toLowerCase()) ||
+    getAssetDepartment(eq).toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-5 md:p-6 space-y-5 max-w-[1440px] mx-auto">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#002D62]">🗑️ จำหน่ายครุภัณฑ์</h1>
-          <p className="text-xs text-slate-500 mt-1">บริหารจัดการรายการครุภัณฑ์ชำรุด เสื่อมสภาพ หรือหมดความจำเป็นในการใช้งาน</p>
+          <h1 className="text-xl font-extrabold text-[#002D62] tracking-tight">จำหน่ายครุภัณฑ์</h1>
+          <p className="text-xs text-slate-500 mt-0.5">บริหารจัดการรายการครุภัณฑ์ชำรุด เสื่อมสภาพ หรือหมดความจำเป็นในการใช้งาน</p>
         </div>
         {canManage && (
           <button
             onClick={() => openDisposalModal(null)}
-            className="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer"
+            className="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold py-2 px-4 rounded-lg shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0"
           >
             <span>+ เสนอจำหน่ายครุภัณฑ์</span>
           </button>
         )}
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-[#005691]">
-          <div className="text-xs text-slate-500 font-semibold">รายการเสนอจำหน่ายทั้งหมด</div>
-          <div className="text-2xl font-extrabold text-[#002D62] mt-1">{disposals.length} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-amber-500">
-          <div className="text-xs text-amber-700 font-semibold">รออนุมัติจำหน่าย</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">{pendingDisposals.length} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-rose-500">
-          <div className="text-xs text-rose-700 font-semibold">จำหน่ายออกจากระบบแล้ว</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">{completedDisposals.length} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-emerald-500">
-          <div className="text-xs text-emerald-700 font-semibold">รายได้จากการขายทอดตลาด</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">
-            {totalSaleRevenue.toLocaleString('th-TH')} <span className="text-xs font-normal text-slate-400">บาท</span>
+      {/* Unified Summary & Filter Strip */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => { setActiveTab('records'); setStatusFilter('ทั้งหมด'); }}
+              className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
+                activeTab === 'records' && statusFilter === 'ทั้งหมด'
+                  ? 'bg-[#002D62] text-white'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              ทั้งหมด <span className="tabular-nums ml-1">{disposals.length}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setActiveTab('records'); setStatusFilter('รอจำหน่าย'); }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
+                activeTab === 'records' && statusFilter === 'รอจำหน่าย'
+                  ? 'bg-amber-600 text-white'
+                  : 'bg-amber-50 text-amber-800 border border-amber-200/80 hover:bg-amber-100'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${activeTab === 'records' && statusFilter === 'รอจำหน่าย' ? 'bg-white' : 'bg-amber-500'}`} />
+              รออนุมัติ <span className="tabular-nums">{pendingDisposals.length}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setActiveTab('records'); setStatusFilter('จำหน่ายแล้ว'); }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
+                activeTab === 'records' && statusFilter === 'จำหน่ายแล้ว'
+                  ? 'bg-rose-600 text-white'
+                  : 'bg-rose-50 text-rose-700 border border-rose-200/80 hover:bg-rose-100'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${activeTab === 'records' && statusFilter === 'จำหน่ายแล้ว' ? 'bg-white' : 'bg-rose-500'}`} />
+              จำหน่ายแล้ว <span className="tabular-nums">{completedDisposals.length}</span>
+            </button>
           </div>
+          <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-slate-500">รายรับจากการขาย:</span>
+            <span className="text-sm font-extrabold text-emerald-700 tabular-nums">
+              ฿{totalSaleRevenue.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+            </span>
+          </div>
+        </div>
+
+        <div className="relative w-full lg:w-72 shrink-0">
+          <input
+            type="text"
+            placeholder={activeTab === 'records' ? 'ค้นหารหัส, ชื่อครุภัณฑ์, เลขที่เอกสาร...' : 'ค้นหาครุภัณฑ์ที่ต้องการเสนอจำหน่าย...'}
+            value={searchTerm}
+            onChange={e => setSearchTerm(e.target.value)}
+            className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 pl-8 text-xs outline-none focus:bg-white focus:ring-2 focus:ring-[#005691]/30 focus:border-[#005691]"
+          />
+          <span className="absolute left-2.5 top-1.5 text-slate-400 text-xs">🔍</span>
         </div>
       </div>
 
@@ -4691,76 +5338,75 @@ function DisposalPage({ equipments = [], disposals = [], fetchAllData, currentUs
       <div className="border-b border-slate-200 flex gap-8 text-xs font-semibold">
         <button
           onClick={() => setActiveTab('records')}
-          className={`pb-3 transition cursor-pointer ${
+          className={`pb-2.5 transition cursor-pointer ${
             activeTab === 'records' ? 'text-[#005691] border-b-2 border-[#005691] font-bold' : 'text-slate-500 hover:text-slate-800'
           }`}
         >
-          📄 รายการเสนอจำหน่าย & ประวัติ ({disposals.length})
+          รายการเสนอจำหน่าย & ประวัติ ({disposals.length})
         </button>
         <button
           onClick={() => setActiveTab('select')}
-          className={`pb-3 transition cursor-pointer ${
+          className={`pb-2.5 transition cursor-pointer ${
             activeTab === 'select' ? 'text-[#005691] border-b-2 border-[#005691] font-bold' : 'text-slate-500 hover:text-slate-800'
           }`}
         >
-          🗂️ เลือกครุภัณฑ์เพื่อเสนอจำหน่าย ({availableForDisposal.length})
+          เลือกครุภัณฑ์เพื่อเสนอจำหน่าย ({availableForDisposal.length})
         </button>
       </div>
 
       {/* TAB 1: รายการเสนอจำหน่าย */}
       {activeTab === 'records' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-xs">
-              <thead className="bg-slate-50 text-slate-400 uppercase font-semibold">
+            <table className="min-w-full divide-y divide-slate-200 text-xs">
+              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
                 <tr>
-                  <th className="px-4 py-3 text-center w-10">ลำดับ</th>
-                  <th className="px-4 py-3 text-left">รหัสครุภัณฑ์</th>
-                  <th className="px-4 py-3 text-left">ชื่อครุภัณฑ์</th>
-                  <th className="px-4 py-3 text-left">วิธีจำหน่าย</th>
-                  <th className="px-4 py-3 text-left">สาเหตุ / เลขที่เอกสาร</th>
-                  <th className="px-4 py-3 text-right">ราคาจำหน่าย (บาท)</th>
-                  <th className="px-4 py-3 text-left">สถานะ</th>
-                  <th className="px-4 py-3 text-left">วันที่ทำรายการ</th>
-                  <th className="px-4 py-3 text-center">การดำเนินการ</th>
+                  <th className="px-3 py-2.5 text-center w-10 whitespace-nowrap">ลำดับ</th>
+                  <th className="px-3 py-2.5 text-left whitespace-nowrap">รหัสครุภัณฑ์</th>
+                  <th className="px-3 py-2.5 text-left">ชื่อครุภัณฑ์ / หน่วยงาน</th>
+                  <th className="px-3 py-2.5 text-left whitespace-nowrap">วิธีจำหน่าย</th>
+                  <th className="px-3 py-2.5 text-left">สาเหตุ / เลขที่เอกสาร</th>
+                  <th className="px-3 py-2.5 text-left whitespace-nowrap">สถานะ / วันที่</th>
+                  <th className="px-3 py-2.5 text-right whitespace-nowrap">ราคาจำหน่าย</th>
+                  <th className="px-3 py-2.5 text-center whitespace-nowrap">ดำเนินการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
-                {disposals.map((d, idx) => (
+                {filteredDisposals.map((d, idx) => (
                   <tr key={d.id} className="hover:bg-slate-50/80 transition">
-                    <td className="px-4 py-3 text-center text-slate-400 font-mono">{idx + 1}</td>
-                    <td className="px-4 py-3 font-mono font-bold text-[#005691]">{d.equipment_code}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-2.5 text-center text-slate-400 font-mono">{idx + 1}</td>
+                    <td className="px-3 py-2.5 font-mono font-bold text-[#005691] whitespace-nowrap">{d.equipment_code}</td>
+                    <td className="px-3 py-2.5 max-w-[190px]">
                       <div className="font-semibold text-slate-800">{d.equipment_name}</div>
-                      <div className="text-[11px] text-slate-400">{d.equipment_department || '-'}</div>
+                      <div className="text-[11px] text-slate-400 truncate" title={d.equipment_department || '-'}>{d.equipment_department || '-'}</div>
                     </td>
-                    <td className="px-4 py-3 font-medium text-slate-700">{d.disposal_method}</td>
-                    <td className="px-4 py-3 text-slate-600">
-                      <div>{d.reason || '-'}</div>
-                      {d.doc_no && <div className="text-[11px] text-sky-700 font-mono">เอกสาร: {d.doc_no}</div>}
+                    <td className="px-3 py-2.5 font-medium text-slate-700 whitespace-nowrap">{d.disposal_method}</td>
+                    <td className="px-3 py-2.5 text-slate-600 max-w-[220px]">
+                      <div className="line-clamp-2">{d.reason || '-'}</div>
+                      {d.doc_no && <div className="text-[11px] text-sky-700 font-mono mt-0.5">เอกสาร: {d.doc_no}</div>}
                     </td>
-                    <td className="px-4 py-3 text-right font-semibold text-slate-700">
-                      {(parseFloat(d.sale_price) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap ${
                         d.disposal_status === 'จำหน่ายแล้ว'
                           ? 'bg-rose-50 text-rose-700 border border-rose-200'
                           : 'bg-amber-50 text-amber-700 border border-amber-200'
                       }`}>
-                        {d.disposal_status === 'จำหน่ายแล้ว' ? 'จำหน่าย' : d.disposal_status}
+                        {d.disposal_status}
                       </span>
+                      <div className="text-[10px] text-slate-400 tabular-nums mt-0.5">
+                        {d.requested_at ? new Date(d.requested_at).toLocaleDateString('th-TH') : '-'}
+                      </div>
                     </td>
-                    <td className="px-4 py-3 text-slate-500">
-                      {d.requested_at ? new Date(d.requested_at).toLocaleDateString('th-TH') : '-'}
+                    <td className="px-3 py-2.5 text-right font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                      {(parseFloat(d.sale_price) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })} ฿
                     </td>
-                    <td className="px-4 py-3 text-center">
+                    <td className="px-3 py-2.5 text-center whitespace-nowrap">
                       {d.disposal_status === 'รอจำหน่าย' && canManage ? (
                         <button
                           onClick={() => handleApproveDisposal(d)}
-                          className="bg-rose-600 hover:bg-rose-700 text-white font-semibold px-3 py-1.5 rounded-lg text-[11px] transition cursor-pointer"
+                          className="bg-rose-600 hover:bg-rose-700 text-white font-semibold px-2.5 py-1.5 rounded-lg text-[11px] transition cursor-pointer whitespace-nowrap"
                         >
-                          ✓ อนุมัติจำหน่าย
+                          อนุมัติจำหน่าย
                         </button>
                       ) : (
                         <span className="text-slate-400 text-[11px]">เสร็จสมบูรณ์</span>
@@ -4768,10 +5414,12 @@ function DisposalPage({ equipments = [], disposals = [], fetchAllData, currentUs
                     </td>
                   </tr>
                 ))}
-                {disposals.length === 0 && (
+                {filteredDisposals.length === 0 && (
                   <tr>
-                    <td colSpan="9" className="px-6 py-12 text-center text-slate-400">
-                      ยังไม่มีรายการเสนอจำหน่ายครุภัณฑ์ — กดปุ่ม "+ เสนอจำหน่ายครุภัณฑ์" ด้านบนเพื่อเริ่มต้น
+                    <td colSpan="8" className="px-6 py-12 text-center text-slate-400">
+                      {disposals.length === 0
+                        ? 'ยังไม่มีรายการเสนอจำหน่ายครุภัณฑ์ — กดปุ่ม "+ เสนอจำหน่ายครุภัณฑ์" ด้านบนเพื่อเริ่มต้น'
+                        : 'ไม่พบรายการที่ตรงกับตัวกรองหรือคำค้นหา'}
                     </td>
                   </tr>
                 )}
@@ -4783,63 +5431,73 @@ function DisposalPage({ equipments = [], disposals = [], fetchAllData, currentUs
 
       {/* TAB 2: เลือกครุภัณฑ์จากทะเบียนเพื่อเสนอจำหน่าย */}
       {activeTab === 'select' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-sm">
-              <input
-                type="text"
-                placeholder="ค้นหาครุภัณฑ์ที่ต้องการเสนอจำหน่าย..."
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 pl-9 text-xs outline-none focus:ring-2 focus:ring-[#005691]"
-              />
-              <span className="absolute left-3 top-2.5 text-slate-400 text-xs">🔍</span>
-            </div>
-            <span className="text-xs text-slate-400">{filteredCandidates.length} รายการ</span>
+        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div className="px-4 py-2.5 bg-slate-50/60 border-b border-slate-200 flex items-center justify-between text-xs text-slate-500">
+            <span>แสดงครุภัณฑ์ที่ยังใช้งานอยู่ทั้งหมด (ไม่รวมรายการที่จำหน่ายแล้ว)</span>
+            <span className="font-semibold tabular-nums">{filteredCandidates.length} รายการ</span>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-xs">
-              <thead className="bg-slate-50 text-slate-400 uppercase font-semibold">
+            <table className="min-w-full divide-y divide-slate-200 text-xs">
+              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
                 <tr>
-                  <th className="px-4 py-3 text-center w-10">ลำดับ</th>
-                  <th className="px-4 py-3 text-left">รหัส</th>
+                  <th className="px-4 py-3 text-center w-12">ลำดับ</th>
+                  <th className="px-4 py-3 text-left w-28">รหัส</th>
                   <th className="px-4 py-3 text-left">ชื่อครุภัณฑ์</th>
                   <th className="px-4 py-3 text-left">หน่วยงาน</th>
-                  <th className="px-4 py-3 text-right">ราคาทุนเดิม</th>
-                  <th className="px-4 py-3 text-center">ประวัติซ่อม</th>
-                  <th className="px-4 py-3 text-left">สถานะปัจจุบัน</th>
-                  <th className="px-4 py-3 text-center">จัดการ</th>
+                  <th className="px-4 py-3 text-right w-32">ราคาทุนเดิม</th>
+                  <th className="px-4 py-3 text-center w-24">ประวัติซ่อม</th>
+                  <th className="px-4 py-3 text-left w-28">สถานะปัจจุบัน</th>
+                  <th className="px-4 py-3 text-center w-32">จัดการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
                 {filteredCandidates.map((eq, idx) => (
                   <tr key={eq.id} className="hover:bg-slate-50/80">
                     <td className="px-4 py-3 text-center text-slate-400 font-mono">{idx + 1}</td>
-                    <td className="px-4 py-3 font-mono font-bold text-[#005691]">{getAssetCode(eq)}</td>
+                    <td className="px-4 py-3 font-mono font-bold text-[#005691] whitespace-nowrap">{getAssetCode(eq)}</td>
                     <td className="px-4 py-3 font-semibold text-slate-800">{eq.name}</td>
                     <td className="px-4 py-3 text-slate-600">{getAssetDepartment(eq)}</td>
-                    <td className="px-4 py-3 text-right font-semibold text-slate-700">
+                    <td className="px-4 py-3 text-right font-semibold text-slate-700 tabular-nums whitespace-nowrap">
                       {getAssetPrice(eq).toLocaleString('th-TH', { minimumFractionDigits: 2 })}
                     </td>
-                    <td className="px-4 py-3 text-center">
-                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px]">
+                    <td className="px-4 py-3 text-center whitespace-nowrap">
+                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-medium">
                         {eq.repair_count || 0} ครั้ง
                       </span>
                     </td>
-                    <td className="px-4 py-3">{eq.status}</td>
-                    <td className="px-4 py-3 text-center">
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                        eq.status === 'พร้อมใช้งาน'
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : eq.status === 'ส่งซ่อม'
+                          ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                          : eq.status === 'กำลังถูกยืม'
+                          ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                          : 'bg-slate-100 text-slate-700 border border-slate-200'
+                      }`}>
+                        {eq.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-center whitespace-nowrap">
                       {canManage && (
                         <button
                           onClick={() => openDisposalModal(eq)}
-                          className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold px-3 py-1.5 rounded-lg text-[11px] transition cursor-pointer"
+                          className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold px-3 py-1.5 rounded-lg text-[11px] transition cursor-pointer whitespace-nowrap"
                         >
-                          🗑️ เสนอจำหน่าย
+                          เสนอจำหน่าย
                         </button>
                       )}
                     </td>
                   </tr>
                 ))}
+                {filteredCandidates.length === 0 && (
+                  <tr>
+                    <td colSpan="8" className="px-6 py-12 text-center text-slate-400">
+                      ไม่พบครุภัณฑ์ที่ตรงกับคำค้นหา
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -4995,6 +5653,7 @@ function DisposalPage({ equipments = [], disposals = [], fetchAllData, currentUs
                   required
                   value={form.reason}
                   onChange={e => setForm({ ...form, reason: e.target.value })}
+                  placeholder="ระบุสาเหตุ เช่น ชำรุดเสียหายไม่สามารถซ่อมได้, เสื่อมสภาพตามอายุใช้งาน"
                   className="w-full border border-slate-300 rounded-xl p-2.5 outline-none focus:ring-2 focus:ring-[#005691]"
                 />
               </div>
@@ -5051,7 +5710,7 @@ function DisposalPage({ equipments = [], disposals = [], fetchAllData, currentUs
 // =========================================================================
 // 5g. หน้ารายละเอียดการซื้อ (PURCHASE DETAILS PAGE - อ้างอิงทะเบียนคุมครุภัณฑ์ ปีงบ 70)
 // =========================================================================
-function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], deliveryTrucks = [], fetchAllData, currentUser }) {
+function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], fetchAllData, currentUser }) {
   const isAdmin = currentUser?.role === 'admin';
   const canManage = currentUser?.role === 'admin' || currentUser?.role === 'staff';
   const [searchTerm, setSearchTerm] = useState('');
@@ -5103,7 +5762,7 @@ function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], deliveryTr
       details: eq.details || '',
       brand: eq.brand || '',
       serial_no: eq.serial_no || '',
-      license_plate: eq.license_plate || '-',
+      license_plate: (eq.license_plate && eq.license_plate !== '-') ? eq.license_plate : '',
       price: getAssetPrice(eq),
       shipping_cost: parseFloat(eq.shipping_cost) || 0,
       installation_cost: parseFloat(eq.installation_cost) || 0,
@@ -5140,6 +5799,14 @@ function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], deliveryTr
   const handleSavePurchaseDetails = async (e) => {
     e.preventDefault();
     if (!selectedEq) return;
+
+    // เช็ก id ซ้ำก่อนบันทึก
+    const newCode = (form.code || '').trim();
+    if (newCode && equipments.some(eq => eq.id !== selectedEq.id && (eq.code || '').trim().toLowerCase() === newCode.toLowerCase())) {
+      alert(`รหัสครุภัณฑ์ "${newCode}" มีอยู่ในระบบแล้ว กรุณาใช้รหัสอื่นเพื่อป้องกันการใช้รหัสซ้ำ`);
+      return;
+    }
+
     try {
       const payload = {
         ...form,
@@ -5149,7 +5816,7 @@ function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], deliveryTr
       setSelectedEq(null);
       await fetchAllData();
     } catch (err) {
-      alert('เกิดข้อผิดพลาดในการบันทึกรายละเอียดการซื้อ');
+      alert(err.response?.data?.error || 'เกิดข้อผิดพลาดในการบันทึกรายละเอียดการซื้อ');
     }
   };
 
@@ -5266,79 +5933,86 @@ function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], deliveryTr
   });
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-5 md:p-6 space-y-5 max-w-[1440px] mx-auto">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#002D62]">
-            📑 รายละเอียดการซื้อ / ทะเบียนคุมครุภัณฑ์
+          <h1 className="text-xl font-extrabold text-[#002D62] tracking-tight">
+            รายละเอียดการซื้อ / ทะเบียนคุมครุภัณฑ์
           </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            ทะเบียนครุภัณฑ์สำนักทรัพยากรการเรียนรู้คุณหญิงหลง อรรถกระวีสุนทร ปีงบประมาณ 2570 (ครบ 39 รายการข้อมูลมาตรฐาน)
+          <p className="text-xs text-slate-500 mt-0.5">
+            ทะเบียนครุภัณฑ์สำนักทรัพยากรการเรียนรู้คุณหญิงหลง อรรถกระวีสุนทร (ข้อมูลมาตรฐาน)
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs">
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
             <button
               onClick={() => setViewMode('summary')}
-              className={`px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md font-semibold transition cursor-pointer ${
                 viewMode === 'summary' ? 'bg-[#005691] text-white' : 'text-slate-600 hover:bg-slate-50'
               }`}
             >
-              📋 มุมมองสรุปจัดซื้อ
+              มุมมองสรุปจัดซื้อ
             </button>
             <button
               onClick={() => setViewMode('full39')}
-              className={`px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md font-semibold transition cursor-pointer ${
                 viewMode === 'full39' ? 'bg-[#005691] text-white' : 'text-slate-600 hover:bg-slate-50'
               }`}
             >
-              📊 ตารางทะเบียนคุมครบ 39 คอลัมน์
+              ตารางครุภัณฑ์
             </button>
           </div>
           {canManage && (
             <button
               onClick={() => setFyModalOpen(true)}
-              className="bg-[#005691] hover:bg-[#003B71] text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+              className="bg-[#005691] hover:bg-[#003B71] text-white text-xs font-bold py-2 px-3.5 rounded-lg shadow-xs transition flex items-center gap-1.5 cursor-pointer"
             >
               <span>+ เพิ่มปีงบประมาณ</span>
             </button>
           )}
           <button
             onClick={handleExportFull39CSV}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2 px-3.5 rounded-lg shadow-xs transition flex items-center gap-1.5 cursor-pointer"
           >
-            <span>📥 ส่งออกไฟล์ CSV</span>
+            <span>ส่งออก CSV</span>
           </button>
         </div>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-[#005691]">
-          <div className="text-xs text-slate-500 font-semibold">รายการครุภัณฑ์</div>
-          <div className="text-2xl font-extrabold text-[#002D62] mt-1">{filtered.length} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-emerald-500">
-          <div className="text-xs text-emerald-700 font-semibold">มูลค่าราคาต่อหน่วยรวม</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">
-            {totalUnitPrice.toLocaleString('th-TH', { minimumFractionDigits: 2 })} <span className="text-xs font-normal text-slate-400">฿</span>
+      {/* Unified Summary Strip */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-4 text-xs">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-slate-500">รายการครุภัณฑ์:</span>
+            <span className="text-base font-extrabold text-[#002D62] tabular-nums">{filtered.length}</span>
+            <span className="text-slate-400">รายการ</span>
           </div>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-sky-500">
-          <div className="text-xs text-sky-700 font-semibold">รวมค่าขนส่ง/ติดตั้ง/อื่นๆ</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">
-            {totalExtraCost.toLocaleString('th-TH', { minimumFractionDigits: 2 })} <span className="text-xs font-normal text-slate-400">฿</span>
+          <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-slate-500">มูลค่าราคาต่อหน่วยรวม:</span>
+            <span className="text-sm font-extrabold text-[#005691] tabular-nums">
+              ฿{totalUnitPrice.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+            </span>
           </div>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-amber-500">
-          <div className="text-xs text-amber-700 font-semibold">ระบุเลขที่สัญญาแล้ว</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">{withContractCount} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
+          <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-slate-500">ค่าขนส่ง/ติดตั้ง/อื่นๆ:</span>
+            <span className="text-sm font-bold text-slate-700 tabular-nums">
+              ฿{totalExtraCost.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+            </span>
+          </div>
+          <div className="h-4 w-px bg-slate-200 hidden md:block" />
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-slate-500">ระบุเลขที่สัญญาแล้ว:</span>
+            <span className="font-bold text-amber-700 tabular-nums">{withContractCount}</span>
+            <span className="text-slate-400">รายการ</span>
+          </div>
         </div>
       </div>
 
-      {/* Filter Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+      {/* Filter Bar & Table Container */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
         <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
             <input
@@ -5376,7 +6050,7 @@ function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], deliveryTr
           </div>
         </div>
 
-        {/* VIEW 1: แสดงโดยยึดปีงบประมาณเป็นหลัก + รายการทะเบียนรถจัดส่งและรายละเอียด */}
+        {/* VIEW 1: แสดงโดยยึดปีงบประมาณเป็นหลัก + รายละเอียดการจัดซื้อและสัญญา */}
         {viewMode === 'summary' && (
           <div className="p-4 space-y-6 bg-slate-50/60">
             {fiscalGroups.map(group => (
@@ -5399,15 +6073,15 @@ function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], deliveryTr
                   </div>
                 </div>
 
-                {/* ตารางรายการจัดส่งและรายละเอียดภายในปีงบประมาณนั้นๆ */}
+                {/* ตารางสรุปรายละเอียดการจัดซื้อภายในปีงบประมาณนั้นๆ */}
                 <div className="overflow-x-auto">
                   <table className="min-w-full divide-y divide-slate-100 text-xs">
                     <thead className="bg-slate-50 text-slate-500 uppercase font-semibold">
                       <tr>
-                        <th className="px-4 py-3 text-center w-20">ลำดับ</th>
+                        <th className="px-4 py-3 text-center w-16">ลำดับ</th>
                         <th className="px-4 py-3 text-left">รหัสครุภัณฑ์</th>
-                        <th className="px-4 py-3 text-left">ทะเบียนรถจัดส่ง</th>
                         <th className="px-4 py-3 text-left">ชื่อครุภัณฑ์ / รายละเอียด</th>
+                        <th className="px-4 py-3 text-left">เลขที่สัญญา / วันที่ตรวจรับ</th>
                         <th className="px-4 py-3 text-right">ราคาต่อหน่วย</th>
                         <th className="px-4 py-3 text-left">วิธีการจัดซื้อ / ซื้อจาก</th>
                         <th className="px-4 py-3 text-center">จัดการข้อมูลการซื้อ</th>
@@ -5415,7 +6089,10 @@ function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], deliveryTr
                     </thead>
                     <tbody className="divide-y divide-slate-100 bg-white">
                       {group.items.map((eq, idx) => {
-                        const plate = (eq.license_plate && eq.license_plate !== '-') ? eq.license_plate : '-';
+                        const plate = (eq.license_plate && eq.license_plate !== '-') ? eq.license_plate.trim() : '';
+                        const receivedStr = eq.received_date
+                          ? new Date(eq.received_date).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' })
+                          : (eq.created_at ? new Date(eq.created_at).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' }) : '-');
                         return (
                           <tr key={eq.id} className="hover:bg-sky-50/40 transition">
                             <td className="px-4 py-3.5 text-center font-extrabold text-[#002D62] whitespace-nowrap">
@@ -5424,18 +6101,28 @@ function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], deliveryTr
                             <td className="px-4 py-3.5 font-mono font-bold text-[#005691] whitespace-nowrap">
                               {getAssetCode(eq)}
                             </td>
-                            <td className="px-4 py-3.5 whitespace-nowrap">
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-mono font-bold text-xs">
-                                {plate}
-                              </span>
-                            </td>
                             <td className="px-4 py-3.5">
-                              <div className="font-bold text-slate-800">{eq.name}</div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-bold text-slate-800">{eq.name}</span>
+                                {plate && (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-sky-50 text-[#005691] border border-sky-200 font-mono font-semibold text-[11px]">
+                                    ทะเบียนรถ: {plate}
+                                  </span>
+                                )}
+                              </div>
                               <div className="text-[11px] text-slate-400">
                                 ยี่ห้อ: {eq.brand || '-'} • สถานที่: {eq.location || '-'}
                               </div>
                             </td>
-                            <td className="px-4 py-3.5 text-right font-bold text-slate-800 whitespace-nowrap">
+                            <td className="px-4 py-3.5 whitespace-nowrap">
+                              <div className="font-mono font-semibold text-slate-700">
+                                {eq.contract_no && eq.contract_no.trim() !== '' ? eq.contract_no : <span className="text-slate-400 font-sans font-normal">ยังไม่ระบุสัญญา</span>}
+                              </div>
+                              <div className="text-[11px] text-slate-400">
+                                ตรวจรับ: {receivedStr}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3.5 text-right font-bold text-slate-800 whitespace-nowrap tabular-nums">
                               {getAssetPrice(eq).toLocaleString('th-TH', { minimumFractionDigits: 2 })}
                             </td>
                             <td className="px-4 py-3.5">
@@ -5484,45 +6171,45 @@ function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], deliveryTr
             <table className="min-w-max divide-y divide-slate-200 text-[11px]">
               <thead className="bg-slate-100 text-slate-700 font-bold">
                 <tr>
-                  <th className="px-3 py-2.5 border-r border-slate-200">1. ลำดับ</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">2. รหัสครุภัณฑ์</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">3. ชื่อครุภัณฑ์</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">4. ประเภทครุภัณฑ์</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">5. รายละเอียดครุภัณฑ์</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">6. ยี่ห้อ</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">7. SERIAL_NO</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">8. หมายเลขป้ายทะเบียนรถ</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200 text-right">9. ราคาต่อหน่วย</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200 text-right">10. ค่าขนส่ง</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200 text-right">11. ค่าติดตั้ง</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200 text-right">12. ค่าใช้จ่ายอื่น</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">13. สถานที่ใช้งาน</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">14. รหัสส่วนงาน</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">15. ชื่อส่วนงาน</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">16. ปีงบประมาณ</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">17. รหัสแหล่งเงิน</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">18. แหล่งเงิน</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">19. เลขที่ใบเบิก</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">20. วันที่ใบเบิกครุภัณฑ์</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">21. เลขที่เอกสารขออนุมัติซื้อ</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">22. วันที่เอกสารขออนุมัติซื้อ</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">23. วิธีการจัดซื้อ</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">24. ซื้อจาก</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">25. เลขที่เอกสารเบิกจ่าย</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">26. เลขที่สัญญา</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">27. วันเริ่มสัญญา</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">28. วันสิ้นสุดสัญญา</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">29. วันที่ตรวจรับ</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">30. อายุการใช้งาน</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200 text-right">31. มูลค่าคงเหลือ</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">32. ระยะเวลาประกัน</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">33. วันสิ้นสุดประกัน</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">34. สถานะ</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">35. วันที่ตัดจำหน่าย</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">36. เลขที่เอกสารตัดจำหน่าย</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">37. หมายเหตุการตัดจำหน่าย</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200 text-center">38. ประวัติการซ่อมแซม</th>
-                  <th className="px-3 py-2.5 border-r border-slate-200">39. หมายเหตุ</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">ลำดับ</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">รหัสครุภัณฑ์</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">ชื่อครุภัณฑ์</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">ประเภทครุภัณฑ์</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">รายละเอียดครุภัณฑ์</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">ยี่ห้อ</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">SERIAL_NO</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">หมายเลขป้ายทะเบียนรถ</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200 text-right">ราคาต่อหน่วย</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200 text-right">ค่าขนส่ง</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200 text-right">ค่าติดตั้ง</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200 text-right">ค่าใช้จ่ายอื่น</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">สถานที่ใช้งาน</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">รหัสส่วนงาน</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">ชื่อส่วนงาน</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">ปีงบประมาณ</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">รหัสแหล่งเงิน</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">แหล่งเงิน</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">เลขที่ใบเบิก</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">วันที่ใบเบิกครุภัณฑ์</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">เลขที่เอกสารขออนุมัติซื้อ</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">วันที่เอกสารขออนุมัติซื้อ</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">วิธีการจัดซื้อ</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">ซื้อจาก</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">เลขที่เอกสารเบิกจ่าย</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">เลขที่สัญญา</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">วันเริ่มสัญญา</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">วันสิ้นสุดสัญญา</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">วันที่ตรวจรับ</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">อายุการใช้งาน</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200 text-right">มูลค่าคงเหลือ</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">ระยะเวลาประกัน</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">วันสิ้นสุดประกัน</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">สถานะ</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">วันที่ตัดจำหน่าย</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">เลขที่เอกสารตัดจำหน่าย</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">หมายเหตุการตัดจำหน่าย</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200 text-center">ประวัติการซ่อมแซม</th>
+                  <th className="px-3 py-2.5 border-r border-slate-200">หมายเหตุ</th>
                   <th className="px-3 py-2.5 text-center">แก้ไข</th>
                 </tr>
               </thead>
@@ -5616,7 +6303,7 @@ function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], deliveryTr
               {/* หมวด 1: ราคาและค่าใช้จ่ายในการจัดซื้อ */}
               <div className="space-y-3">
                 <h4 className="font-extrabold text-[#002D62] border-b border-slate-200 pb-1.5">
-                  1. ราคาและค่าใช้จ่ายในการจัดซื้อ
+                  ราคาและค่าใช้จ่ายในการจัดซื้อ
                 </h4>
                 <div className="bg-sky-50 border border-sky-200 rounded-xl px-3.5 py-2.5 text-[11px] text-sky-800">
                   <span className="font-bold">หมายเหตุ:</span> ค่าขนส่ง / ค่าติดตั้ง / ค่าใช้จ่ายอื่น คือ <span className="font-semibold">ต้นทุนเริ่มแรกต่อหน่วย</span> เพื่อนำมารวมเป็นราคาทุนสินทรัพย์สำหรับคำนวณค่าเสื่อมราคา — หากรวมอยู่ในราคาต่อหน่วยแล้ว ให้ใส่ <span className="font-mono font-bold">0</span> ตามปกติ
@@ -5651,7 +6338,7 @@ function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], deliveryTr
               {/* หมวด 2: ข้อมูลการจัดซื้อ สัญญา และงบประมาณ */}
               <div className="space-y-3">
                 <h4 className="font-extrabold text-[#002D62] border-b border-slate-200 pb-1.5">
-                  2. รายละเอียดการจัดซื้อ แหล่งเงิน และสัญญา
+                  รายละเอียดการจัดซื้อ แหล่งเงิน และสัญญา
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
@@ -5669,17 +6356,19 @@ function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], deliveryTr
                     <input type="text" disabled={!isEditing} value={form.fund_source} onChange={e => setForm({ ...form, fund_source: e.target.value })}
                       placeholder="เช่น เงินงบประมาณแผ่นดิน / เงินรายได้" className="w-full border border-slate-300 rounded-xl p-2" />
                   </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">ทะเบียนรถจัดส่ง (แยกตามปีงบประมาณ)</label>
-                    <DeliveryTruckSelect
-                      fiscalYear={form.fiscal_year || '2570'}
-                      value={form.license_plate}
-                      onChange={val => setForm({ ...form, license_plate: val })}
-                      deliveryTrucks={deliveryTrucks}
-                      onTruckAdded={fetchAllData}
-                      disabled={!isEditing}
-                    />
-                  </div>
+                  {(isVehicleAsset(form.category, form.name) || (form.license_plate && form.license_plate !== '-')) && (
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">หมายเลขป้ายทะเบียนรถ</label>
+                      <input
+                        type="text"
+                        disabled={!isEditing}
+                        value={form.license_plate || ''}
+                        onChange={e => setForm({ ...form, license_plate: e.target.value })}
+                        placeholder="เฉพาะครุภัณฑ์ยานพาหนะ เช่น กข 1234 สงขลา"
+                        className="w-full border border-slate-300 rounded-xl p-2 font-mono"
+                      />
+                    </div>
+                  )}
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">เลขที่ใบเบิก</label>
                     <input type="text" disabled={!isEditing} value={form.requisition_no} onChange={e => setForm({ ...form, requisition_no: e.target.value })}
@@ -5747,7 +6436,7 @@ function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], deliveryTr
               {/* หมวด 3: อายุการใช้งาน การรับประกัน และการตัดจำหน่าย */}
               <div className="space-y-3">
                 <h4 className="font-extrabold text-[#002D62] border-b border-slate-200 pb-1.5">
-                  3. อายุการใช้งาน การรับประกัน และการตัดจำหน่าย
+                  อายุการใช้งาน การรับประกัน และการตัดจำหน่าย
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div>
@@ -5872,10 +6561,9 @@ function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], deliveryTr
 // =========================================================================
 function RepairsPage({ equipments = [], repairs = [], fetchAllData, currentUser }) {
   const isAdmin = currentUser?.role === 'admin';
-  const isTechnician = currentUser?.role === 'technician';
   const isStaff = currentUser?.role === 'staff';
-  const canResolve = isAdmin || isStaff || isTechnician; // เฉพาะ Admin, Staff, Technician ที่ปิดงานซ่อมได้
-  const canReport = true; // ทุกสิทธิ์รวมถึงผู้ใช้งานทั่วไป (Viewer) สามารถส่งแจ้งซ่อมได้
+  const canResolve = isAdmin || isStaff; // พัสดุและแอดมินเป็นผู้อนุมัติ/ปิดงานซ่อม
+  const canReport = true; // ทุกสิทธิ์สามารถแจ้งซ่อมครุภัณฑ์ได้
   const [activeTab, setActiveTab] = useState('records'); // 'records' | 'select'
   const [statusFilter, setStatusFilter] = useState('ทั้งหมด');
   const [searchTerm, setSearchTerm] = useState('');
@@ -5942,7 +6630,7 @@ function RepairsPage({ equipments = [], repairs = [], fetchAllData, currentUser 
       await axios.put(`http://localhost:5000/api/maintenance/resolve/${resolveModalRep.id}`, {
         equipment_id: resolveModalRep.equipment_id,
         cost: parseFloat(repairCost) || 0,
-        resolved_by: currentUser?.full_name || currentUser?.username || 'ช่างซ่อมบำรุง'
+        resolved_by: currentUser?.full_name || currentUser?.username || 'เจ้าหน้าที่ผู้ปิดงาน'
       });
       setResolveModalRep(null);
       await fetchAllData();
@@ -5988,42 +6676,81 @@ function RepairsPage({ equipments = [], repairs = [], fetchAllData, currentUser 
   });
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-5 md:p-6 space-y-5 max-w-[1440px] mx-auto">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#002D62]">🔧 ซ่อมบำรุงครุภัณฑ์</h1>
-          <p className="text-xs text-slate-500 mt-1">บันทึกการแจ้งซ่อม ติดตามสถานะการซ่อม และบันทึกค่าใช้จ่ายในการซ่อมบำรุง</p>
+          <h1 className="text-xl font-extrabold text-[#002D62] tracking-tight">ซ่อมบำรุงครุภัณฑ์</h1>
+          <p className="text-xs text-slate-500 mt-0.5">บันทึกการแจ้งซ่อม ติดตามสถานะการซ่อม และบันทึกค่าใช้จ่ายในการซ่อมบำรุง</p>
         </div>
         {canReport && (
           <button
             onClick={() => openReportModal(null)}
-            className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer"
+            className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold py-2 px-4 rounded-lg shadow-xs transition flex items-center gap-1.5 cursor-pointer shrink-0"
           >
             <span>+ ส่งแจ้งซ่อมครุภัณฑ์</span>
           </button>
         )}
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-[#005691]">
-          <div className="text-xs text-slate-500 font-semibold">รายการแจ้งซ่อมทั้งหมด</div>
-          <div className="text-2xl font-extrabold text-[#002D62] mt-1">{repairs.length} <span className="text-xs font-normal text-slate-400">ครั้ง</span></div>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-amber-500">
-          <div className="text-xs text-amber-700 font-semibold">กำลังดำเนินการซ่อม</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">{inProgressRepairs.length} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-emerald-500">
-          <div className="text-xs text-emerald-700 font-semibold">ซ่อมเสร็จสิ้นแล้ว</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">{completedRepairs.length} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-sky-500">
-          <div className="text-xs text-sky-700 font-semibold">ค่าใช้จ่ายในการซ่อมรวม</div>
-          <div className="text-2xl font-extrabold text-slate-800 mt-1">
-            {totalRepairCost.toLocaleString('th-TH', { minimumFractionDigits: 2 })} <span className="text-xs font-normal text-slate-400">บาท</span>
+      {/* Unified Summary & Filter Strip */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => { setActiveTab('records'); setStatusFilter('ทั้งหมด'); }}
+              className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
+                activeTab === 'records' && statusFilter === 'ทั้งหมด'
+                  ? 'bg-[#002D62] text-white'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              ทั้งหมด <span className="tabular-nums ml-1">{repairs.length}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setActiveTab('records'); setStatusFilter('กำลังซ่อม'); }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
+                activeTab === 'records' && statusFilter === 'กำลังซ่อม'
+                  ? 'bg-amber-600 text-white'
+                  : 'bg-amber-50 text-amber-800 border border-amber-200/80 hover:bg-amber-100'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${activeTab === 'records' && statusFilter === 'กำลังซ่อม' ? 'bg-white' : 'bg-amber-500'}`} />
+              กำลังซ่อม <span className="tabular-nums">{inProgressRepairs.length}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setActiveTab('records'); setStatusFilter('ซ่อมเสร็จสิ้น'); }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
+                activeTab === 'records' && statusFilter === 'ซ่อมเสร็จสิ้น'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200/80 hover:bg-emerald-100'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${activeTab === 'records' && statusFilter === 'ซ่อมเสร็จสิ้น' ? 'bg-white' : 'bg-emerald-500'}`} />
+              ซ่อมเสร็จสิ้น <span className="tabular-nums">{completedRepairs.length}</span>
+            </button>
           </div>
+          <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-slate-500">ค่าซ่อมรวม:</span>
+            <span className="text-sm font-extrabold text-[#005691] tabular-nums">
+              ฿{totalRepairCost.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+            </span>
+          </div>
+        </div>
+
+        <div className="relative w-full lg:w-72 shrink-0">
+          <input
+            type="text"
+            placeholder={activeTab === 'records' ? 'ค้นหารหัส, ชื่อครุภัณฑ์, อาการเสีย...' : 'ค้นหาครุภัณฑ์ที่ต้องการแจ้งซ่อม...'}
+            value={searchTerm}
+            onChange={e => setSearchTerm(e.target.value)}
+            className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 pl-8 text-xs outline-none focus:bg-white focus:ring-2 focus:ring-[#005691]/30 focus:border-[#005691]"
+          />
+          <span className="absolute left-2.5 top-1.5 text-slate-400 text-xs">🔍</span>
         </div>
       </div>
 
@@ -6031,113 +6758,87 @@ function RepairsPage({ equipments = [], repairs = [], fetchAllData, currentUser 
       <div className="border-b border-slate-200 flex gap-8 text-xs font-semibold">
         <button
           onClick={() => setActiveTab('records')}
-          className={`pb-3 transition cursor-pointer ${
+          className={`pb-2.5 transition cursor-pointer ${
             activeTab === 'records' ? 'text-[#005691] border-b-2 border-[#005691] font-bold' : 'text-slate-500 hover:text-slate-800'
           }`}
         >
-          🔧 รายการแจ้งซ่อม & ประวัติ ({repairs.length})
+          รายการแจ้งซ่อม & ประวัติ ({repairs.length})
         </button>
-        <button
-          onClick={() => setActiveTab('select')}
-          className={`pb-3 transition cursor-pointer ${
-            activeTab === 'select' ? 'text-[#005691] border-b-2 border-[#005691] font-bold' : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          🗂️ เลือกครุภัณฑ์เพื่อแจ้งซ่อม ({availableForRepair.length})
-        </button>
+        {canReport && (
+          <button
+            onClick={() => setActiveTab('select')}
+            className={`pb-2.5 transition cursor-pointer ${
+              activeTab === 'select' ? 'text-[#005691] border-b-2 border-[#005691] font-bold' : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            เลือกครุภัณฑ์เพื่อแจ้งซ่อม ({availableForRepair.length})
+          </button>
+        )}
       </div>
 
       {/* TAB 1: รายการแจ้งซ่อมและประวัติ */}
       {activeTab === 'records' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-sm">
-              <input
-                type="text"
-                placeholder="ค้นหารหัส, ชื่อครุภัณฑ์, อาการเสีย..."
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 pl-9 text-xs outline-none focus:ring-2 focus:ring-[#005691]"
-              />
-              <span className="absolute left-3 top-2.5 text-slate-400 text-xs">🔍</span>
-            </div>
-            <div className="flex items-center gap-2 text-xs">
-              <select
-                value={statusFilter}
-                onChange={e => setStatusFilter(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none cursor-pointer"
-              >
-                <option value="ทั้งหมด">สถานะทั้งหมด</option>
-                <option value="กำลังซ่อม">กำลังซ่อม</option>
-                <option value="ซ่อมเสร็จสิ้น">ซ่อมเสร็จสิ้น</option>
-              </select>
-              <span className="text-slate-400">{filteredRepairs.length} รายการ</span>
-            </div>
-          </div>
-
+        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-xs">
-              <thead className="bg-slate-50 text-slate-400 uppercase font-semibold">
+            <table className="min-w-full divide-y divide-slate-200 text-xs">
+              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
                 <tr>
-                  <th className="px-4 py-3 text-center w-10">ลำดับ</th>
-                  <th className="px-4 py-3 text-left">รหัสครุภัณฑ์</th>
-                  <th className="px-4 py-3 text-left">ชื่อครุภัณฑ์ / หน่วยงาน</th>
-                  <th className="px-4 py-3 text-left">อาการเสีย / รายละเอียด</th>
-                  <th className="px-4 py-3 text-left">วันที่แจ้งซ่อม</th>
-                  <th className="px-4 py-3 text-left">วันที่ซ่อมเสร็จ</th>
-                  <th className="px-4 py-3 text-right">ค่าซ่อม (บาท)</th>
-                  <th className="px-4 py-3 text-left">สถานะ</th>
-                  <th className="px-4 py-3 text-center">การดำเนินการ</th>
+                  <th className="px-3 py-2.5 text-center w-10 whitespace-nowrap">ลำดับ</th>
+                  <th className="px-3 py-2.5 text-left whitespace-nowrap">รหัสครุภัณฑ์</th>
+                  <th className="px-3 py-2.5 text-left">ชื่อครุภัณฑ์ / หน่วยงาน</th>
+                  <th className="px-3 py-2.5 text-left whitespace-nowrap">อาการเสีย / รายละเอียด</th>
+                  <th className="px-3 py-2.5 text-left whitespace-nowrap">วันที่แจ้ง / เสร็จ</th>
+                  <th className="px-3 py-2.5 text-left whitespace-nowrap">สถานะ</th>
+                  <th className="px-3 py-2.5 text-right whitespace-nowrap">ค่าซ่อม</th>
+                  <th className="px-3 py-2.5 text-center whitespace-nowrap">ดำเนินการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
                 {filteredRepairs.map((rep, idx) => (
                   <tr key={rep.id} className="hover:bg-slate-50/80 transition">
-                    <td className="px-4 py-3 text-center text-slate-400 font-mono">{idx + 1}</td>
-                    <td className="px-4 py-3 font-mono font-bold text-[#005691] whitespace-nowrap">
+                    <td className="px-3 py-2.5 text-center text-slate-400 font-mono">{idx + 1}</td>
+                    <td className="px-3 py-2.5 font-mono font-bold text-[#005691] whitespace-nowrap">
                       {rep.equipment_code || `#${rep.equipment_id}`}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-2.5 max-w-[200px]">
                       <div className="font-semibold text-slate-800">{rep.equipment_name}</div>
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-[11px] text-slate-400 truncate" title={`${rep.equipment_department || '-'}${rep.equipment_location ? ` • ${rep.equipment_location}` : ''}`}>
                         {rep.equipment_department || '-'}{rep.equipment_location ? ` • ${rep.equipment_location}` : ''}
                       </div>
                       {rep.reporter_name && (
-                        <div className="text-[10px] text-sky-700 font-medium mt-0.5">
-                          👤 แจ้งโดย: {rep.reporter_name}
+                        <div className="text-[10px] text-sky-700 font-medium mt-0.5 truncate">
+                          แจ้งโดย: {rep.reporter_name}
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-slate-700 max-w-xs">{rep.issue_detail || '-'}</td>
-                    <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
-                      {rep.reported_date ? new Date(rep.reported_date).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' }) : '-'}
+                    <td className="px-3 py-2.5 text-slate-700 max-w-[190px]">{rep.issue_detail || '-'}</td>
+                    <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap tabular-nums text-[11px]">
+                      <div>แจ้ง: {rep.reported_date ? new Date(rep.reported_date).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' }) : '-'}</div>
+                      <div className="text-slate-400">เสร็จ: {rep.resolved_date ? new Date(rep.resolved_date).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' }) : '-'}</div>
                     </td>
-                    <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
-                      {rep.resolved_date ? new Date(rep.resolved_date).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' }) : '-'}
-                    </td>
-                    <td className="px-4 py-3 text-right font-semibold text-slate-700 whitespace-nowrap">
-                      {(parseFloat(rep.cost) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 ${
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap ${
                         rep.status === 'ซ่อมเสร็จสิ้น'
                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                           : 'bg-amber-50 text-amber-700 border border-amber-200'
                       }`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${rep.status === 'ซ่อมเสร็จสิ้น' ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
+                        <span className={`w-1.5 h-1.5 rounded-full ${rep.status === 'ซ่อมเสร็จสิ้น' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
                         <span>{rep.status}</span>
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-center whitespace-nowrap">
+                    <td className="px-3 py-2.5 text-right font-semibold text-slate-700 whitespace-nowrap tabular-nums">
+                      {(parseFloat(rep.cost) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })} ฿
+                    </td>
+                    <td className="px-3 py-2.5 text-center whitespace-nowrap">
                       {rep.status === 'กำลังซ่อม' && canResolve ? (
                         <button
                           onClick={() => openResolveModal(rep)}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3 py-1.5 rounded-lg text-[11px] transition cursor-pointer"
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-2.5 py-1.5 rounded-lg text-[11px] transition cursor-pointer whitespace-nowrap"
                         >
-                          ✓ ปิดงานซ่อม
+                          ปิดงานซ่อม
                         </button>
                       ) : rep.status === 'กำลังซ่อม' ? (
-                        <span className="text-amber-700 bg-amber-50 border border-amber-200 px-2 py-1 rounded-md text-[10px] font-medium">รอช่างดำเนินการ</span>
+                        <span className="text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap">รอดำเนินการ</span>
                       ) : (
                         <span className="text-slate-400 text-[11px]">เรียบร้อย</span>
                       )}
@@ -6146,8 +6847,10 @@ function RepairsPage({ equipments = [], repairs = [], fetchAllData, currentUser 
                 ))}
                 {filteredRepairs.length === 0 && (
                   <tr>
-                    <td colSpan="9" className="px-6 py-12 text-center text-slate-400">
-                      ไม่พบรายการแจ้งซ่อม — กดปุ่ม "+ แจ้งซ่อมครุภัณฑ์" ด้านบนเพื่อบันทึกรายการใหม่
+                    <td colSpan="8" className="px-6 py-12 text-center text-slate-400">
+                      {repairs.length === 0
+                        ? 'ไม่พบรายการแจ้งซ่อม — กดปุ่ม "+ ส่งแจ้งซ่อมครุภัณฑ์" ด้านบนเพื่อบันทึกรายการใหม่'
+                        : 'ไม่พบรายการที่ตรงกับตัวกรองหรือคำค้นหา'}
                     </td>
                   </tr>
                 )}
@@ -6158,40 +6861,31 @@ function RepairsPage({ equipments = [], repairs = [], fetchAllData, currentUser 
       )}
 
       {/* TAB 2: เลือกครุภัณฑ์เพื่อแจ้งซ่อม */}
-      {activeTab === 'select' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-sm">
-              <input
-                type="text"
-                placeholder="ค้นหาครุภัณฑ์ที่ต้องการแจ้งซ่อม..."
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 pl-9 text-xs outline-none focus:ring-2 focus:ring-[#005691]"
-              />
-              <span className="absolute left-3 top-2.5 text-slate-400 text-xs">🔍</span>
-            </div>
-            <span className="text-xs text-slate-400">{filteredCandidates.length} รายการ</span>
+      {activeTab === 'select' && canReport && (
+        <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div className="px-4 py-2.5 bg-slate-50/60 border-b border-slate-200 flex items-center justify-between text-xs text-slate-500">
+            <span>แสดงครุภัณฑ์ที่พร้อมสำหรับส่งแจ้งซ่อม</span>
+            <span className="font-semibold tabular-nums">{filteredCandidates.length} รายการ</span>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-xs">
-              <thead className="bg-slate-50 text-slate-400 uppercase font-semibold">
+            <table className="min-w-full divide-y divide-slate-200 text-xs">
+              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
                 <tr>
-                  <th className="px-4 py-3 text-center w-10">ลำดับ</th>
-                  <th className="px-4 py-3 text-left">รหัส</th>
+                  <th className="px-4 py-3 text-center w-12">ลำดับ</th>
+                  <th className="px-4 py-3 text-left w-28">รหัส</th>
                   <th className="px-4 py-3 text-left">ชื่อครุภัณฑ์</th>
                   <th className="px-4 py-3 text-left">หน่วยงาน / สถานที่</th>
-                  <th className="px-4 py-3 text-center">ประวัติซ่อม</th>
-                  <th className="px-4 py-3 text-left">สถานะปัจจุบัน</th>
-                  <th className="px-4 py-3 text-center">จัดการ</th>
+                  <th className="px-4 py-3 text-center w-24">ประวัติซ่อม</th>
+                  <th className="px-4 py-3 text-left w-28">สถานะปัจจุบัน</th>
+                  <th className="px-4 py-3 text-center w-28">จัดการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
                 {filteredCandidates.map((eq, idx) => (
                   <tr key={eq.id} className="hover:bg-slate-50/80 transition">
                     <td className="px-4 py-3 text-center text-slate-400 font-mono">{idx + 1}</td>
-                    <td className="px-4 py-3 font-mono font-bold text-[#005691]">{getAssetCode(eq)}</td>
+                    <td className="px-4 py-3 font-mono font-bold text-[#005691] whitespace-nowrap">{getAssetCode(eq)}</td>
                     <td className="px-4 py-3">
                       <div className="font-semibold text-slate-800">{eq.name}</div>
                       <div className="text-[11px] text-slate-400">{eq.brand || '-'} • {eq.category}</div>
@@ -6200,25 +6894,33 @@ function RepairsPage({ equipments = [], repairs = [], fetchAllData, currentUser 
                       <div>{getAssetDepartment(eq)}</div>
                       <div className="text-[11px] text-slate-400">{eq.location || '-'}</div>
                     </td>
-                    <td className="px-4 py-3 text-center">
-                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                    <td className="px-4 py-3 text-center whitespace-nowrap">
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
                         (eq.repair_count || 0) > 0
                           ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                          : 'bg-slate-50 text-slate-400 border border-slate-200'
+                          : 'bg-slate-50 text-slate-500 border border-slate-200'
                       }`}>
                         {eq.repair_count || 0} ครั้ง
                       </span>
                     </td>
-                    <td className="px-4 py-3">{eq.status}</td>
-                    <td className="px-4 py-3 text-center">
-                      {canReport && (
-                        <button
-                          onClick={() => openReportModal(eq)}
-                          className="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold px-3 py-1.5 rounded-lg text-[11px] transition cursor-pointer"
-                        >
-                          🔧 แจ้งซ่อม
-                        </button>
-                      )}
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                        eq.status === 'พร้อมใช้งาน'
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : eq.status === 'กำลังถูกยืม'
+                          ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                          : 'bg-slate-100 text-slate-700 border border-slate-200'
+                      }`}>
+                        {eq.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-center whitespace-nowrap">
+                      <button
+                        onClick={() => openReportModal(eq)}
+                        className="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold px-3 py-1.5 rounded-lg text-[11px] transition cursor-pointer whitespace-nowrap"
+                      >
+                        แจ้งซ่อม
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -6406,83 +7108,462 @@ function RepairsPage({ equipments = [], repairs = [], fetchAllData, currentUser 
 }
 
 // =========================================================================
-// 6. หน้าภาพรวมระบบ (DASHBOARD) - โทน ม.อ.
+// 6. หน้าภาพรวมระบบ (DASHBOARD) - ครอบคลุมสถิติ 100%, กราฟ, แจ้งเตือนเชิงรุก
 // =========================================================================
-function Dashboard({ equipments, logs, repairs, currentUser }) {
-  const total = equipments.length;
-  const available = equipments.filter(eq => eq.status === 'พร้อมใช้งาน').length;
-  const borrowed = equipments.filter(eq => eq.status === 'กำลังถูกยืม').length;
-  const repairing = equipments.filter(eq => eq.status === 'ส่งซ่อม').length;
+function Dashboard({ equipments = [], logs = [], repairs = [], disposals = [], currentUser }) {
+  // แยกครุภัณฑ์ที่ยังอยู่ในความรับผิดชอบ (Active) และรายการที่จำหน่ายแล้ว (Disposed)
+  const activeEquipments = equipments.filter(e => e.status !== 'จำหน่ายแล้ว');
+  const disposedEquipments = equipments.filter(e => e.status === 'จำหน่ายแล้ว');
+
+  // ยอดสถานะครุภัณฑ์ในระบบ (บวกกันได้ 100% ตรงเป๊ะ)
+  const totalActive = activeEquipments.length;
+  const available = activeEquipments.filter(eq => eq.status === 'พร้อมใช้งาน').length;
+  const borrowed = activeEquipments.filter(eq => eq.status === 'กำลังถูกยืม').length;
+  const repairing = activeEquipments.filter(eq => eq.status === 'ส่งซ่อม').length;
+  const pendingDisposal = activeEquipments.filter(eq => eq.status === 'รอจำหน่าย').length;
+  const missing = activeEquipments.filter(eq => eq.status === 'สูญหาย').length;
+  const disposedCount = disposedEquipments.length;
+
+  // มูลค่ารวม (บาท)
+  const activeTotalValue = activeEquipments.reduce((sum, e) => sum + getAssetPrice(e), 0);
+  const currentFiscalYear = '2570';
+  const currentFyEquipments = activeEquipments.filter(e => String(e.fiscal_year || '2570') === currentFiscalYear);
+  const currentFyValue = currentFyEquipments.reduce((sum, e) => sum + getAssetPrice(e), 0);
+  const disposedTotalValue = disposedEquipments.reduce((sum, e) => sum + getAssetPrice(e), 0);
+
+  // การแจ้งเตือนเชิงรุก (Alerts & Action Required)
+  const now = new Date();
+
+  // 1. ครุภัณฑ์ใกล้หมดประกัน / หมดอายุการใช้งาน (ภายใน 60 วัน)
+  const expiringWarranties = activeEquipments.filter(eq => {
+    if (!eq.warranty_end_date) return false;
+    const wDate = new Date(eq.warranty_end_date);
+    const diffDays = Math.ceil((wDate - now) / (1000 * 60 * 60 * 24));
+    return diffDays >= -30 && diffDays <= 60;
+  });
+
+  // 2. รายการยืมเกินกำหนดส่งคืน (Overdue)
+  const overdueBorrows = logs.filter(l => {
+    if (l.status === 'คืนแล้ว') return false;
+    if (l.return_date) return new Date(l.return_date) < now;
+    if (l.borrow_date) {
+      const bDate = new Date(l.borrow_date);
+      const diffDays = Math.ceil((now - bDate) / (1000 * 60 * 60 * 24));
+      return diffDays > 7;
+    }
+    return false;
+  });
+
+  // 3. รายการรออนุมัติจำหน่าย / รอตรวจรับ
+  const pendingApprovals = disposals.filter(d => d.disposal_status === 'รอจำหน่าย');
+
+  // สถิติแยกตามหมวดหมู่ (สำหรับกราฟหมวดหมู่)
+  const categoryStatsMap = {};
+  activeEquipments.forEach(eq => {
+    const cat = eq.category || 'อื่นๆ';
+    if (!categoryStatsMap[cat]) {
+      categoryStatsMap[cat] = { count: 0, totalValue: 0 };
+    }
+    categoryStatsMap[cat].count += 1;
+    categoryStatsMap[cat].totalValue += getAssetPrice(eq);
+  });
+  const categoryStats = Object.entries(categoryStatsMap)
+    .map(([name, data]) => ({ name, ...data }))
+    .sort((a, b) => b.count - a.count);
+
+  // สถิติแยกตามส่วนงาน (สำหรับกราฟส่วนงาน)
+  const deptStatsMap = {};
+  activeEquipments.forEach(eq => {
+    const dept = getAssetDepartment(eq) || 'สำนักทรัพยากรการเรียนรู้คุณหญิงหลงฯ';
+    if (!deptStatsMap[dept]) {
+      deptStatsMap[dept] = 0;
+    }
+    deptStatsMap[dept] += 1;
+  });
+  const deptStats = Object.entries(deptStatsMap)
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count);
+
+  // สีสำหรับหมวดหมู่
+  const categoryColors = [
+    { bar: 'bg-[#005691]', text: 'text-[#005691]', bgLight: 'bg-sky-50' },
+    { bar: 'bg-emerald-600', text: 'text-emerald-700', bgLight: 'bg-emerald-50' },
+    { bar: 'bg-amber-500', text: 'text-amber-700', bgLight: 'bg-amber-50' },
+    { bar: 'bg-indigo-600', text: 'text-indigo-700', bgLight: 'bg-indigo-50' },
+    { bar: 'bg-rose-500', text: 'text-rose-700', bgLight: 'bg-rose-50' },
+    { bar: 'bg-teal-500', text: 'text-teal-700', bgLight: 'bg-teal-50' },
+  ];
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="p-5 md:p-6 space-y-5 max-w-[1440px] mx-auto">
+      {/* Header & Quick Actions */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#002D62] font-heading">ภาพรวมระบบครุภัณฑ์</h1>
-          <p className="text-xs text-slate-500 mt-1">
-            มหาวิทยาลัยสงขลานครินทร์ (Prince of Songkla University)
+          <h1 className="text-xl font-extrabold text-[#002D62] tracking-tight">ภาพรวมครุภัณฑ์</h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            สำนักทรัพยากรการเรียนรู้คุณหญิงหลง อรรถกระวีสุนทร • ปีงบประมาณ {currentFiscalYear}
           </p>
         </div>
-        <div className="flex gap-2">
-          <Link to="/manage" className="bg-[#005691] hover:bg-[#003B71] text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-sm transition">
-            🗂️ ไปที่ทะเบียนครุภัณฑ์
+        <div className="flex items-center gap-2 flex-wrap text-xs">
+          <Link to="/manage" className="bg-[#005691] hover:bg-[#003B71] text-white font-semibold px-3.5 py-2 rounded-lg transition">
+            เปิดทะเบียนครุภัณฑ์
           </Link>
-          <Link to="/tags" className="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-sm transition">
-            🏷️ ป้ายรหัส & บาร์โค้ด
+          <Link to="/transfer" className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold px-3.5 py-2 rounded-lg transition">
+            บันทึกยืม-คืน / โอนย้าย
           </Link>
+          {currentUser?.role !== 'viewer' && (
+            <Link to="/tags" className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold px-3.5 py-2 rounded-lg transition">
+              พิมพ์ป้ายรหัส
+            </Link>
+          )}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-[#003B71]">
-          <span className="text-xs font-semibold text-slate-500">ครุภัณฑ์ทั้งหมด</span>
-          <p className="text-3xl font-extrabold text-[#002D62] mt-1.5">{total} <span className="text-xs font-normal text-slate-400">รายการ</span></p>
-        </div>
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-emerald-600">
-          <span className="text-xs font-semibold text-emerald-700">พร้อมใช้งาน</span>
-          <p className="text-3xl font-extrabold text-slate-800 mt-1.5">{available} <span className="text-xs font-normal text-slate-400">รายการ</span></p>
-        </div>
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-amber-500">
-          <span className="text-xs font-semibold text-amber-700">กำลังถูกยืม</span>
-          <p className="text-3xl font-extrabold text-slate-800 mt-1.5">{borrowed} <span className="text-xs font-normal text-slate-400">รายการ</span></p>
-        </div>
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-rose-600">
-          <span className="text-xs font-semibold text-rose-700">ส่งซ่อม / ชำรุด</span>
-          <p className="text-3xl font-extrabold text-slate-800 mt-1.5">{repairing} <span className="text-xs font-normal text-slate-400">รายการ</span></p>
-        </div>
-      </div>
+      {/* Primary Summary Panel (แทนที่การ์ด 3 ใบ + การ์ด 5 ใบแบบเดิม) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 md:p-5">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-slate-100">
+          {/* Primary Metric: Active Assets */}
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              ครุภัณฑ์ในความรับผิดชอบ (ไม่รวมจำหน่ายแล้ว)
+            </div>
+            <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 mt-1">
+              <span className="text-3xl font-extrabold text-[#002D62] tabular-nums tracking-tight">
+                {totalActive} <span className="text-sm font-semibold text-slate-500">รายการ</span>
+              </span>
+              <span className="text-sm font-bold text-slate-700 tabular-nums">
+                มูลค่าคงเหลือรวม ฿{activeTotalValue.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+          </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
-          <h3 className="font-bold text-slate-800 text-sm mb-3">🕒 การยืม-คืนล่าสุด</h3>
-          <div className="space-y-2.5 text-xs">
-            {logs.slice(0, 5).map(log => (
-              <div key={log.id} className="flex justify-between items-center border-b border-slate-100 pb-2">
-                <div>
-                  <span className="font-bold text-slate-800">{log.borrower_name}</span> 
-                  <span className="text-slate-400"> ยืม </span>
-                  <span className="text-[#005691] font-semibold">{log.equipment_name}</span>
-                </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-600">{log.status}</span>
+          {/* Secondary Financial Context */}
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
+            <div>
+              <div className="text-[11px] text-slate-400">จัดซื้อปีงบ {currentFiscalYear}</div>
+              <div className="font-bold text-slate-800 tabular-nums mt-0.5">
+                {currentFyEquipments.length} รายการ (฿{currentFyValue.toLocaleString('th-TH', { minimumFractionDigits: 2 })})
               </div>
-            ))}
-            {logs.length === 0 && <p className="text-slate-400 py-3 text-center">ยังไม่มีประวัติการยืม</p>}
+            </div>
+            <div className="h-7 w-px bg-slate-200 hidden sm:block" />
+            <div>
+              <div className="text-[11px] text-slate-400">จำหน่ายออกสะสม</div>
+              <div className="font-bold text-slate-600 tabular-nums mt-0.5">
+                {disposedCount} รายการ (฿{disposedTotalValue.toLocaleString('th-TH', { minimumFractionDigits: 2 })})
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
-          <h3 className="font-bold text-slate-800 text-sm mb-3">🛠️ รายการแจ้งซ่อมล่าสุด</h3>
-          <div className="space-y-2.5 text-xs">
-            {repairs.slice(0, 5).map(rep => (
-              <div key={rep.id} className="flex justify-between items-center border-b border-slate-100 pb-2">
-                <div>
-                  <span className="font-bold text-slate-800">{rep.equipment_name}</span>
-                  <p className="text-[10px] text-slate-400">อาการ: {rep.issue_detail}</p>
-                </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-50 text-amber-700 border border-amber-200">{rep.status}</span>
+        {/* 100% Stacked Status Bar + Inline Breakdown */}
+        <div className="pt-4 space-y-2.5">
+          <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex">
+            {available > 0 && (
+              <div style={{ width: `${(available / totalActive) * 100}%` }} className="bg-emerald-500" title={`พร้อมใช้งาน: ${available}`} />
+            )}
+            {borrowed > 0 && (
+              <div style={{ width: `${(borrowed / totalActive) * 100}%` }} className="bg-sky-500" title={`กำลังถูกยืม: ${borrowed}`} />
+            )}
+            {repairing > 0 && (
+              <div style={{ width: `${(repairing / totalActive) * 100}%` }} className="bg-amber-500" title={`ส่งซ่อม: ${repairing}`} />
+            )}
+            {pendingDisposal > 0 && (
+              <div style={{ width: `${(pendingDisposal / totalActive) * 100}%` }} className="bg-slate-500" title={`รอจำหน่าย: ${pendingDisposal}`} />
+            )}
+            {missing > 0 && (
+              <div style={{ width: `${(missing / totalActive) * 100}%` }} className="bg-rose-600" title={`สูญหาย: ${missing}`} />
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                พร้อมใช้งาน <strong className="tabular-nums text-slate-900">{available}</strong>
+                <span className="text-slate-400 text-[11px]">({totalActive > 0 ? ((available / totalActive) * 100).toFixed(0) : 0}%)</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                <span className="w-2 h-2 rounded-full bg-sky-500" />
+                กำลังถูกยืม <strong className="tabular-nums text-slate-900">{borrowed}</strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                ส่งซ่อม <strong className="tabular-nums text-slate-900">{repairing}</strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                <span className="w-2 h-2 rounded-full bg-slate-500" />
+                รอจำหน่าย <strong className="tabular-nums text-slate-900">{pendingDisposal}</strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                <span className="w-2 h-2 rounded-full bg-rose-600" />
+                สูญหาย <strong className={`tabular-nums ${missing > 0 ? 'text-rose-700' : 'text-slate-900'}`}>{missing}</strong>
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-400 tabular-nums">
+              รวมสถานะใช้งานอยู่ {available + borrowed + repairing + pendingDisposal + missing} / {totalActive} รายการ (100%)
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Asymmetric Workspace: Left 7 cols (Action Queue + Activity) | Right 5 cols (Analytics) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* LEFT COLUMN: Actionable Operations */}
+        <div className="lg:col-span-7 space-y-5">
+          {/* Action Queue (แสดงรายการที่ต้องจัดการเรียงตามความเร่งด่วน) */}
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+              <div className="flex items-center gap-2">
+                <h2 className="font-bold text-slate-800 text-xs uppercase tracking-wide">รายการที่ต้องดำเนินการ</h2>
+                {(overdueBorrows.length + pendingApprovals.length + expiringWarranties.length) > 0 && (
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 tabular-nums">
+                    {overdueBorrows.length + pendingApprovals.length + expiringWarranties.length}
+                  </span>
+                )}
               </div>
-            ))}
-            {repairs.length === 0 && <p className="text-slate-400 py-3 text-center">ยังไม่มีรายการแจ้งซ่อม</p>}
+              <span className="text-[11px] text-slate-400">เรียงตามความเร่งด่วน</span>
+            </div>
+
+            {(overdueBorrows.length + pendingApprovals.length + expiringWarranties.length) === 0 ? (
+              <div className="px-4 py-6 text-center text-xs text-slate-400">
+                ไม่มีรายการค้างดำเนินการเร่งด่วนในขณะนี้
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 text-xs">
+                {overdueBorrows.slice(0, 4).map(l => (
+                  <Link
+                    key={`overdue-${l.id}`}
+                    to="/transfer"
+                    className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shrink-0">
+                          เกินกำหนดคืน
+                        </span>
+                        <span className="font-bold text-slate-800 truncate">
+                          <span className="font-mono text-[#005691] mr-1">[{l.equipment_code || 'ITs'}]</span>
+                          {l.equipment_name}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                        ผู้ยืม: {l.borrower_name}
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-semibold text-[#005691] shrink-0">ติดตามคืน →</span>
+                  </Link>
+                ))}
+
+                {pendingApprovals.slice(0, 4).map(d => (
+                  <Link
+                    key={`disp-${d.id}`}
+                    to="/disposal"
+                    className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+                          รออนุมัติจำหน่าย
+                        </span>
+                        <span className="font-bold text-slate-800 truncate">{d.equipment_name}</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                        เอกสาร: {d.doc_no || '-'} • {d.disposal_method}
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-semibold text-[#005691] shrink-0">ตรวจสอบ →</span>
+                  </Link>
+                ))}
+
+                {expiringWarranties.slice(0, 4).map(eq => (
+                  <Link
+                    key={`war-${eq.id}`}
+                    to="/manage"
+                    className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
+                          ใกล้หมดประกัน
+                        </span>
+                        <span className="font-bold text-slate-800 truncate">
+                          <span className="font-mono text-[#005691] mr-1">[{getAssetCode(eq)}]</span>
+                          {eq.name}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        วันสิ้นสุดประกัน: {new Date(eq.warranty_end_date).toLocaleDateString('th-TH')}
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-semibold text-[#005691] shrink-0">ดูข้อมูล →</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Recent Borrow / Return */}
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+              <h2 className="font-bold text-slate-800 text-xs uppercase tracking-wide">การยืม-คืนล่าสุด</h2>
+              <Link to="/transfer" className="text-[11px] font-semibold text-[#005691] hover:underline">
+                จัดการทั้งหมด →
+              </Link>
+            </div>
+            <div className="divide-y divide-slate-100 text-xs">
+              {logs.slice(0, 5).map(log => {
+                const eq = equipments.find(e => e.id === log.equipment_id);
+                const code = log.equipment_code || (eq ? getAssetCode(eq) : 'KYL-IT');
+                const borrowDateStr = log.borrow_date ? new Date(log.borrow_date).toLocaleDateString('th-TH') : '-';
+                return (
+                  <Link
+                    key={log.id}
+                    to="/transfer"
+                    className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition group"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-slate-800 group-hover:text-[#005691] truncate">
+                        <span className="font-mono font-bold text-[#005691] mr-1.5">[{code}]</span>
+                        {log.equipment_name}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                        {log.borrower_name} <span className="text-slate-400">• ยืมเมื่อ {borrowDateStr}</span>
+                      </div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                      log.status === 'คืนแล้ว'
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-amber-50 text-amber-700 border border-amber-200'
+                    }`}>
+                      {log.status}
+                    </span>
+                  </Link>
+                );
+              })}
+              {logs.length === 0 && <p className="text-slate-400 py-5 text-center text-xs">ยังไม่มีประวัติการยืม-คืน</p>}
+            </div>
+          </div>
+
+          {/* Recent Repairs */}
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+              <h2 className="font-bold text-slate-800 text-xs uppercase tracking-wide">รายการแจ้งซ่อมล่าสุด</h2>
+              <Link to="/repairs" className="text-[11px] font-semibold text-[#005691] hover:underline">
+                จัดการทั้งหมด →
+              </Link>
+            </div>
+            <div className="divide-y divide-slate-100 text-xs">
+              {repairs.slice(0, 5).map(rep => {
+                const eq = equipments.find(e => e.id === rep.equipment_id);
+                const code = rep.equipment_code || (eq ? getAssetCode(eq) : 'KYL-IT');
+                const repairDate = rep.reported_date || rep.created_at;
+                const repairDateStr = repairDate ? new Date(repairDate).toLocaleDateString('th-TH') : '-';
+                return (
+                  <Link
+                    key={rep.id}
+                    to="/repairs"
+                    className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition group"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-slate-800 group-hover:text-[#005691] truncate">
+                        <span className="font-mono font-bold text-[#005691] mr-1.5">[{code}]</span>
+                        {rep.equipment_name}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                        {rep.issue_detail || 'รอตรวจสอบ'} <span className="text-slate-400">• แจ้งเมื่อ {repairDateStr}</span>
+                      </div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                      rep.status === 'ซ่อมเสร็จสิ้น'
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-amber-50 text-amber-700 border border-amber-200'
+                    }`}>
+                      {rep.status}
+                    </span>
+                  </Link>
+                );
+              })}
+              {repairs.length === 0 && <p className="text-slate-400 py-5 text-center text-xs">ยังไม่มีรายการแจ้งซ่อม</p>}
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: Reference Distribution */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* Category Breakdown */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4">
+            <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+              <h2 className="font-bold text-slate-800 text-xs uppercase tracking-wide">สัดส่วนตามหมวดหมู่</h2>
+              <Link to="/categories" className="text-[11px] font-semibold text-[#005691] hover:underline">
+                ดูหมวดหมู่ →
+              </Link>
+            </div>
+
+            <div className="w-full h-2 rounded-full overflow-hidden flex bg-slate-100 my-3.5">
+              {categoryStats.map((cat, idx) => {
+                const pct = totalActive > 0 ? (cat.count / totalActive) * 100 : 0;
+                const col = categoryColors[idx % categoryColors.length];
+                return (
+                  <div
+                    key={cat.name}
+                    style={{ width: `${pct}%` }}
+                    className={col.bar}
+                    title={`${cat.name}: ${cat.count} ชิ้น (${pct.toFixed(1)}%)`}
+                  />
+                );
+              })}
+            </div>
+
+            <div className="divide-y divide-slate-100 text-xs">
+              {categoryStats.map((cat, idx) => {
+                const pct = totalActive > 0 ? ((cat.count / totalActive) * 100).toFixed(0) : 0;
+                const col = categoryColors[idx % categoryColors.length];
+                return (
+                  <div key={cat.name} className="py-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`w-2.5 h-2.5 rounded-xs ${col.bar} shrink-0`} />
+                      <span className="font-medium text-slate-700 truncate">{cat.name}</span>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0 tabular-nums text-right">
+                      <span className="font-bold text-slate-800">{cat.count} <span className="font-normal text-slate-400 text-[10px]">({pct}%)</span></span>
+                      <span className="text-[11px] text-slate-500 min-w-[92px]">฿{cat.totalValue.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Department Distribution */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4">
+            <div className="flex justify-between items-center pb-3 border-b border-slate-100 mb-3">
+              <h2 className="font-bold text-slate-800 text-xs uppercase tracking-wide">การกระจายตามส่วนงาน</h2>
+              <Link to="/departments" className="text-[11px] font-semibold text-[#005691] hover:underline">
+                ดูส่วนงาน →
+              </Link>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              {deptStats.slice(0, 6).map((dept) => {
+                const pct = totalActive > 0 ? (dept.count / totalActive) * 100 : 0;
+                return (
+                  <div key={dept.name} className="space-y-1">
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="font-medium text-slate-700 truncate">{dept.name}</span>
+                      <span className="font-bold text-slate-800 tabular-nums shrink-0">
+                        {dept.count} <span className="font-normal text-slate-400 text-[10px]">({pct.toFixed(0)}%)</span>
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                      <div
+                        className="bg-[#005691] h-full rounded-full"
+                        style={{ width: `${Math.min(100, Math.max(6, pct))}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
@@ -6586,20 +7667,71 @@ function AssetTagsPage({ equipments, onOpenSingleTag, onOpenBatchPrint }) {
 // 7. หน้าจัดการผู้ใช้ & สิทธิ์ + รายงานสรุป (USER MANAGEMENT & REPORTS)
 // =========================================================================
 function UserManagement({ currentUser, equipments = [] }) {
+  const { showConfirm } = useConfirm();
   const [activeTab, setActiveTab] = useState('reports'); // 'reports' | 'users' | 'audit'
 
-  // ===== Audit Logs state =====
+  // ===== System Logs state =====
+  const toLocalDateInput = (d) => {
+    const dt = new Date(d);
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const day = String(dt.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+  const shiftDateStr = (dateStr, deltaDays) => {
+    const [y, m, d] = String(dateStr).split('-').map(Number);
+    const dt = new Date(y, (m || 1) - 1, (d || 1) + deltaDays);
+    return toLocalDateInput(dt);
+  };
+  const todayStr = toLocalDateInput(new Date());
+
   const [allAuditLogs, setAllAuditLogs] = useState([]);
   const [loadingAllLogs, setLoadingAllLogs] = useState(false);
   const [auditSearch, setAuditSearch] = useState('');
+  const [datePreset, setDatePreset] = useState('30d');
+  const [logStartDate, setLogStartDate] = useState(() => shiftDateStr(todayStr, -29));
+  const [logEndDate, setLogEndDate] = useState(() => todayStr);
+  const [logStartTime, setLogStartTime] = useState('00:00');
+  const [logEndTime, setLogEndTime] = useState('24:00');
+  const [logCategoryFilter, setLogCategoryFilter] = useState('all');
+
+  const applyDatePreset = (preset) => {
+    const curToday = toLocalDateInput(new Date());
+    setDatePreset(preset);
+    if (preset === 'today') {
+      setLogStartDate(curToday);
+      setLogEndDate(curToday);
+    } else if (preset === 'yesterday') {
+      const yest = shiftDateStr(curToday, -1);
+      setLogStartDate(yest);
+      setLogEndDate(yest);
+    } else if (preset === '7d') {
+      setLogStartDate(shiftDateStr(curToday, -6));
+      setLogEndDate(curToday);
+    } else if (preset === '30d') {
+      setLogStartDate(shiftDateStr(curToday, -29));
+      setLogEndDate(curToday);
+    }
+  };
+
+  const shiftRangeWindow = (direction) => {
+    const s = new Date(logStartDate);
+    const e = new Date(logEndDate);
+    const spanDays = Math.max(1, Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1);
+    setDatePreset('custom');
+    setLogStartDate(shiftDateStr(logStartDate, direction * spanDays));
+    setLogEndDate(shiftDateStr(logEndDate, direction * spanDays));
+  };
 
   const fetchAllAuditLogs = async () => {
     setLoadingAllLogs(true);
     try {
-      const res = await axios.get('http://localhost:5000/api/equipment-logs');
+      const res = await axios.get('http://localhost:5000/api/system-logs', {
+        params: { startDate: logStartDate, endDate: logEndDate }
+      });
       setAllAuditLogs(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
-      console.error('Fetch all logs error:', err);
+      console.error('Fetch system logs error:', err);
     } finally {
       setLoadingAllLogs(false);
     }
@@ -6609,7 +7741,7 @@ function UserManagement({ currentUser, equipments = [] }) {
     if (activeTab === 'audit') {
       fetchAllAuditLogs();
     }
-  }, [activeTab]);
+  }, [activeTab, logStartDate, logEndDate]);
 
   // ===== Users state =====
   const [users, setUsers] = useState([]);
@@ -6684,20 +7816,27 @@ function UserManagement({ currentUser, equipments = [] }) {
     }
   };
 
-  const handleDelete = async (user) => {
+  const handleDelete = (user) => {
     if (user.username === currentUser?.username) {
       alert('ไม่สามารถลบบัญชีที่กำลังล็อกอินอยู่ได้');
       return;
     }
-    if (window.confirm(`ยืนยันการลบผู้ใช้ "${user.username}" ออกจากระบบ?`)) {
-      try {
-        await axios.delete(`http://localhost:5000/api/users/${user.id}`);
-        setNotification(`ลบผู้ใช้ ${user.username} เรียบร้อย`);
-        fetchUsers();
-      } catch (err) {
-        alert(err.response?.data?.error || 'เกิดข้อผิดพลาดในการลบ');
+    showConfirm({
+      title: 'ยืนยันการลบผู้ใช้',
+      message: `ยืนยันการลบผู้ใช้ "${user.username}" (${user.full_name || 'ผู้ใช้'}) ออกจากระบบ?`,
+      confirmText: 'ลบผู้ใช้',
+      cancelText: 'ยกเลิก',
+      type: 'danger',
+      onConfirm: async () => {
+        try {
+          await axios.delete(`http://localhost:5000/api/users/${user.id}`);
+          setNotification(`ลบผู้ใช้ ${user.username} เรียบร้อย`);
+          fetchUsers();
+        } catch (err) {
+          alert(err.response?.data?.error || 'เกิดข้อผิดพลาดในการลบ');
+        }
       }
-    }
+    });
   };
 
   const filteredUsers = users.filter(u => {
@@ -6719,12 +7858,13 @@ function UserManagement({ currentUser, equipments = [] }) {
 
   const eqList = reportEquipments.length > 0 ? reportEquipments : equipments;
 
-  const totalValue = eqList.reduce((s, e) => s + (parseFloat(e.price) || 0), 0);
+  const totalValue = eqList.reduce((s, e) => s + getAssetPrice(e), 0);
   const statusGroups = {
     'พร้อมใช้งาน': eqList.filter(e => e.status === 'พร้อมใช้งาน'),
     'กำลังถูกยืม': eqList.filter(e => e.status === 'กำลังถูกยืม'),
     'ส่งซ่อม': eqList.filter(e => e.status === 'ส่งซ่อม'),
-    'ชำรุด': eqList.filter(e => e.status === 'ชำรุด'),
+    'รอจำหน่าย': eqList.filter(e => e.status === 'รอจำหน่าย'),
+    'สูญหาย': eqList.filter(e => e.status === 'สูญหาย'),
     'จำหน่ายแล้ว': eqList.filter(e => e.status === 'จำหน่ายแล้ว'),
   };
 
@@ -6734,17 +7874,17 @@ function UserManagement({ currentUser, equipments = [] }) {
     const cat = e.category || 'ไม่ระบุ';
     if (!byCategory[cat]) byCategory[cat] = { count: 0, value: 0 };
     byCategory[cat].count++;
-    byCategory[cat].value += parseFloat(e.price) || 0;
+    byCategory[cat].value += getAssetPrice(e);
   });
   const categoryRows = Object.entries(byCategory).sort((a, b) => b[1].value - a[1].value);
 
   // จำนวน + มูลค่า แยกตามหน่วยงาน
   const byDept = {};
   eqList.forEach(e => {
-    const dept = e.department || 'ไม่ระบุ';
+    const dept = getAssetDepartment(e) || 'ไม่ระบุ';
     if (!byDept[dept]) byDept[dept] = { count: 0, value: 0 };
     byDept[dept].count++;
-    byDept[dept].value += parseFloat(e.price) || 0;
+    byDept[dept].value += getAssetPrice(e);
   });
   const deptRows = Object.entries(byDept).sort((a, b) => b[1].value - a[1].value);
 
@@ -6754,7 +7894,7 @@ function UserManagement({ currentUser, equipments = [] }) {
     const fy = e.fiscal_year || 'ไม่ระบุ';
     if (!byFiscal[fy]) byFiscal[fy] = { count: 0, value: 0 };
     byFiscal[fy].count++;
-    byFiscal[fy].value += parseFloat(e.price) || 0;
+    byFiscal[fy].value += getAssetPrice(e);
   });
   const fiscalRows = Object.entries(byFiscal).sort((a, b) => b[0].localeCompare(a[0]));
 
@@ -6841,53 +7981,71 @@ function UserManagement({ currentUser, equipments = [] }) {
           onClick={() => setActiveTab('audit')}
           className={`pb-3 transition cursor-pointer flex items-center gap-1.5 ${activeTab === 'audit' ? 'text-[#005691] border-b-2 border-[#005691] font-bold' : 'text-slate-500 hover:text-slate-800'}`}
         >
-          📝 ประวัติการแก้ไขข้อมูล (Audit Trail)
+          📋 บันทึกระบบ
         </button>
       </div>
 
       {/* ===== REPORTS TAB ===== */}
       {activeTab === 'reports' && (
-        <div className="space-y-6">
-          {/* Summary Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-[#003B71]">
-              <div className="text-xs text-slate-500 font-semibold">ครุภัณฑ์ทั้งหมด</div>
-              <div className="text-2xl font-extrabold text-[#002D62] mt-1.5">{eqList.length.toLocaleString('th-TH')} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
+        <div className="space-y-5">
+          {/* Unified Executive Summary Panel */}
+          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-3.5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-xs">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-slate-500">ครุภัณฑ์ในทะเบียนทั้งหมด:</span>
+                  <span className="text-lg font-extrabold text-[#002D62] tabular-nums">{eqList.length.toLocaleString('th-TH')}</span>
+                  <span className="text-slate-400">รายการ</span>
+                </div>
+                <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-slate-500">มูลค่ารวมทั้งหมด:</span>
+                  <span className="text-base font-extrabold text-[#005691] tabular-nums">
+                    ฿{totalValue.toLocaleString('th-TH', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+              </div>
+              <span className="text-[11px] text-slate-400">
+                สัดส่วนสถานะครุภัณฑ์ในระบบ
+              </span>
             </div>
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-emerald-500">
-              <div className="text-xs text-slate-500 font-semibold">พร้อมใช้งาน</div>
-              <div className="text-2xl font-extrabold text-emerald-700 mt-1.5">{statusGroups['พร้อมใช้งาน'].length} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
-            </div>
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-amber-500">
-              <div className="text-xs text-slate-500 font-semibold">กำลังซ่อม / ยืม</div>
-              <div className="text-2xl font-extrabold text-amber-600 mt-1.5">{(statusGroups['ส่งซ่อม'].length + statusGroups['กำลังถูกยืม'].length)} <span className="text-xs font-normal text-slate-400">รายการ</span></div>
-            </div>
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs border-l-4 border-l-sky-500">
-              <div className="text-xs text-slate-500 font-semibold">มูลค่ารวมทั้งหมด</div>
-              <div className="text-xl font-extrabold text-slate-800 mt-1.5">{totalValue.toLocaleString('th-TH', { minimumFractionDigits: 0 })} <span className="text-xs font-normal text-slate-400">บาท</span></div>
-            </div>
-          </div>
 
-          {/* สรุปตามสถานะ */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-100">
-              <h3 className="font-extrabold text-sm text-[#002D62]">สรุปตามสถานะ</h3>
+            {/* 100% Stacked Status Bar */}
+            <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex">
+              {[
+                { key: 'พร้อมใช้งาน', color: 'bg-emerald-500' },
+                { key: 'กำลังถูกยืม', color: 'bg-sky-500' },
+                { key: 'ส่งซ่อม', color: 'bg-amber-500' },
+                { key: 'รอจำหน่าย', color: 'bg-orange-400' },
+                { key: 'สูญหาย', color: 'bg-red-600' },
+                { key: 'จำหน่ายแล้ว', color: 'bg-slate-400' }
+              ].map(({ key, color }) => {
+                const count = (statusGroups[key] || []).length;
+                const pct = eqList.length > 0 ? (count / eqList.length) * 100 : 0;
+                return pct > 0 ? (
+                  <div key={key} style={{ width: `${pct}%` }} className={color} title={`${key}: ${count} รายการ (${pct.toFixed(1)}%)`} />
+                ) : null;
+              })}
             </div>
-            <div className="p-5 grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
-              {Object.entries(statusGroups).map(([status, arr]) => {
+
+            {/* Compact Status Legend Row */}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs pt-0.5">
+              {[
+                { key: 'พร้อมใช้งาน', dot: 'bg-emerald-500', text: 'text-emerald-700' },
+                { key: 'กำลังถูกยืม', dot: 'bg-sky-500', text: 'text-sky-700' },
+                { key: 'ส่งซ่อม', dot: 'bg-amber-500', text: 'text-amber-700' },
+                { key: 'รอจำหน่าย', dot: 'bg-orange-400', text: 'text-orange-700' },
+                { key: 'สูญหาย', dot: 'bg-red-600', text: 'text-red-700' },
+                { key: 'จำหน่ายแล้ว', dot: 'bg-slate-400', text: 'text-slate-600' }
+              ].map(({ key, dot, text }) => {
+                const arr = statusGroups[key] || [];
                 const pct = eqList.length > 0 ? ((arr.length / eqList.length) * 100).toFixed(1) : '0.0';
-                const colorMap = {
-                  'พร้อมใช้งาน': 'bg-emerald-100 text-emerald-800 border-emerald-300',
-                  'กำลังถูกยืม': 'bg-sky-100 text-sky-800 border-sky-300',
-                  'ส่งซ่อม': 'bg-amber-100 text-amber-800 border-amber-300',
-                  'ชำรุด': 'bg-red-100 text-red-800 border-red-300',
-                  'จำหน่ายแล้ว': 'bg-slate-100 text-slate-700 border-slate-300',
-                };
                 return (
-                  <div key={status} className={`flex flex-col items-center p-3 rounded-xl border ${colorMap[status] || 'bg-slate-50 text-slate-700 border-slate-200'}`}>
-                    <div className="font-bold text-base">{arr.length}</div>
-                    <div className="font-semibold mt-0.5 text-center leading-tight">{status}</div>
-                    <div className="text-[11px] opacity-70 mt-0.5">{pct}%</div>
+                  <div key={key} className="inline-flex items-center gap-1.5">
+                    <span className={`w-2 h-2 rounded-full ${dot}`} />
+                    <span className="text-slate-600">{key}:</span>
+                    <span className={`font-bold tabular-nums ${text}`}>{arr.length}</span>
+                    <span className="text-[11px] text-slate-400 tabular-nums">({pct}%)</span>
                   </div>
                 );
               })}
@@ -6895,36 +8053,36 @@ function UserManagement({ currentUser, equipments = [] }) {
           </div>
 
           {/* สรุปตามหมวดหมู่ + ปีงบประมาณ side by side */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* หมวดหมู่ */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-slate-100 flex justify-between items-center">
-                <h3 className="font-extrabold text-sm text-[#002D62]">สรุปตามหมวดหมู่</h3>
-                <span className="text-xs text-slate-400">{categoryRows.length} หมวดหมู่</span>
+            <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-200 flex justify-between items-center bg-slate-50/50">
+                <h3 className="font-extrabold text-xs uppercase tracking-wide text-[#002D62]">สรุปตามหมวดหมู่</h3>
+                <span className="text-xs text-slate-500 tabular-nums">{categoryRows.length} หมวดหมู่</span>
               </div>
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-slate-100 text-xs">
-                  <thead className="bg-slate-50 text-slate-500 font-semibold">
+                  <thead className="bg-slate-50/90 text-slate-500 font-bold text-[11px] uppercase tracking-wider">
                     <tr>
                       <th className="px-4 py-2.5 text-left">หมวดหมู่</th>
-                      <th className="px-4 py-2.5 text-center">จำนวน</th>
-                      <th className="px-4 py-2.5 text-right">มูลค่ารวม (บาท)</th>
+                      <th className="px-4 py-2.5 text-center w-24">จำนวน</th>
+                      <th className="px-4 py-2.5 text-right w-36">มูลค่ารวม (บาท)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-50">
+                  <tbody className="divide-y divide-slate-100">
                     {categoryRows.map(([cat, d]) => (
                       <tr key={cat} className="hover:bg-slate-50">
                         <td className="px-4 py-2.5 font-semibold text-slate-700">{cat}</td>
-                        <td className="px-4 py-2.5 text-center">
-                          <span className="bg-[#005691]/10 text-[#005691] font-bold px-2 py-0.5 rounded-full">{d.count}</span>
+                        <td className="px-4 py-2.5 text-center tabular-nums">
+                          <span className="bg-slate-100 text-[#002D62] font-bold px-2 py-0.5 rounded">{d.count}</span>
                         </td>
-                        <td className="px-4 py-2.5 text-right font-semibold text-slate-800">{d.value.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                        <td className="px-4 py-2.5 text-right font-semibold text-slate-800 tabular-nums">{d.value.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
                       </tr>
                     ))}
                     <tr className="bg-slate-50 font-bold">
                       <td className="px-4 py-2.5 text-slate-700">รวมทั้งหมด</td>
-                      <td className="px-4 py-2.5 text-center text-[#005691]">{eqList.length}</td>
-                      <td className="px-4 py-2.5 text-right text-[#002D62]">{totalValue.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                      <td className="px-4 py-2.5 text-center text-[#005691] tabular-nums">{eqList.length}</td>
+                      <td className="px-4 py-2.5 text-right text-[#002D62] tabular-nums">{totalValue.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -6932,34 +8090,34 @@ function UserManagement({ currentUser, equipments = [] }) {
             </div>
 
             {/* ปีงบประมาณ */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-slate-100 flex justify-between items-center">
-                <h3 className="font-extrabold text-sm text-[#002D62]">สรุปตามปีงบประมาณ</h3>
-                <span className="text-xs text-slate-400">{fiscalRows.length} ปี</span>
+            <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-200 flex justify-between items-center bg-slate-50/50">
+                <h3 className="font-extrabold text-xs uppercase tracking-wide text-[#002D62]">สรุปตามปีงบประมาณ</h3>
+                <span className="text-xs text-slate-500 tabular-nums">{fiscalRows.length} ปี</span>
               </div>
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-slate-100 text-xs">
-                  <thead className="bg-slate-50 text-slate-500 font-semibold">
+                  <thead className="bg-slate-50/90 text-slate-500 font-bold text-[11px] uppercase tracking-wider">
                     <tr>
                       <th className="px-4 py-2.5 text-left">ปีงบประมาณ</th>
-                      <th className="px-4 py-2.5 text-center">จำนวน</th>
-                      <th className="px-4 py-2.5 text-right">มูลค่ารวม (บาท)</th>
+                      <th className="px-4 py-2.5 text-center w-24">จำนวน</th>
+                      <th className="px-4 py-2.5 text-right w-36">มูลค่ารวม (บาท)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-50">
+                  <tbody className="divide-y divide-slate-100">
                     {fiscalRows.map(([fy, d]) => (
                       <tr key={fy} className="hover:bg-slate-50">
                         <td className="px-4 py-2.5 font-bold text-[#005691]">พ.ศ. {fy}</td>
-                        <td className="px-4 py-2.5 text-center">
-                          <span className="bg-sky-100 text-sky-700 font-bold px-2 py-0.5 rounded-full">{d.count}</span>
+                        <td className="px-4 py-2.5 text-center tabular-nums">
+                          <span className="bg-sky-50 text-[#005691] border border-sky-200 font-bold px-2 py-0.5 rounded">{d.count}</span>
                         </td>
-                        <td className="px-4 py-2.5 text-right font-semibold text-slate-800">{d.value.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                        <td className="px-4 py-2.5 text-right font-semibold text-slate-800 tabular-nums">{d.value.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
                       </tr>
                     ))}
                     <tr className="bg-slate-50 font-bold">
                       <td className="px-4 py-2.5 text-slate-700">รวมทั้งหมด</td>
-                      <td className="px-4 py-2.5 text-center text-[#005691]">{eqList.length}</td>
-                      <td className="px-4 py-2.5 text-right text-[#002D62]">{totalValue.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                      <td className="px-4 py-2.5 text-center text-[#005691] tabular-nums">{eqList.length}</td>
+                      <td className="px-4 py-2.5 text-right text-[#002D62] tabular-nums">{totalValue.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -6968,37 +8126,37 @@ function UserManagement({ currentUser, equipments = [] }) {
           </div>
 
           {/* สรุปตามหน่วยงาน */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-100 flex justify-between items-center">
-              <h3 className="font-extrabold text-sm text-[#002D62]">สรุปตามหน่วยงาน</h3>
-              <span className="text-xs text-slate-400">{deptRows.length} หน่วยงาน</span>
+          <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 flex justify-between items-center bg-slate-50/50">
+              <h3 className="font-extrabold text-xs uppercase tracking-wide text-[#002D62]">สรุปตามหน่วยงาน</h3>
+              <span className="text-xs text-slate-500 tabular-nums">{deptRows.length} หน่วยงาน</span>
             </div>
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-100 text-xs">
-                <thead className="bg-slate-50 text-slate-500 font-semibold">
+                <thead className="bg-slate-50/90 text-slate-500 font-bold text-[11px] uppercase tracking-wider">
                   <tr>
                     <th className="px-5 py-2.5 text-left">หน่วยงาน</th>
-                    <th className="px-5 py-2.5 text-center w-24">จำนวน (รายการ)</th>
+                    <th className="px-5 py-2.5 text-center w-28">จำนวน (รายการ)</th>
                     <th className="px-5 py-2.5 text-right w-40">มูลค่ารวม (บาท)</th>
-                    <th className="px-5 py-2.5 text-right w-28">สัดส่วน</th>
+                    <th className="px-5 py-2.5 text-right w-32">สัดส่วน</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50">
+                <tbody className="divide-y divide-slate-100">
                   {deptRows.map(([dept, d]) => {
                     const pct = totalValue > 0 ? ((d.value / totalValue) * 100).toFixed(1) : '0.0';
                     return (
                       <tr key={dept} className="hover:bg-slate-50">
-                        <td className="px-5 py-2.5 font-semibold text-slate-700 max-w-[260px]">
+                        <td className="px-5 py-2.5 font-semibold text-slate-700 max-w-[300px]">
                           <div className="truncate">{dept}</div>
                         </td>
-                        <td className="px-5 py-2.5 text-center">
-                          <span className="bg-[#005691]/10 text-[#005691] font-bold px-2 py-0.5 rounded-full">{d.count}</span>
+                        <td className="px-5 py-2.5 text-center tabular-nums">
+                          <span className="bg-slate-100 text-[#002D62] font-bold px-2 py-0.5 rounded">{d.count}</span>
                         </td>
-                        <td className="px-5 py-2.5 text-right font-semibold text-slate-800">{d.value.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
-                        <td className="px-5 py-2.5 text-right">
+                        <td className="px-5 py-2.5 text-right font-semibold text-slate-800 tabular-nums">{d.value.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                        <td className="px-5 py-2.5 text-right tabular-nums">
                           <div className="flex items-center justify-end gap-2">
-                            <div className="w-16 bg-slate-100 rounded-full h-1.5">
-                              <div className="bg-[#005691] h-1.5 rounded-full" style={{ width: `${pct}%` }}></div>
+                            <div className="w-16 bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                              <div className="bg-[#005691] h-1.5" style={{ width: `${pct}%` }}></div>
                             </div>
                             <span className="text-slate-500 w-10 text-right">{pct}%</span>
                           </div>
@@ -7008,9 +8166,9 @@ function UserManagement({ currentUser, equipments = [] }) {
                   })}
                   <tr className="bg-slate-50 font-bold">
                     <td className="px-5 py-2.5 text-slate-700">รวมทั้งหมด</td>
-                    <td className="px-5 py-2.5 text-center text-[#005691]">{eqList.length}</td>
-                    <td className="px-5 py-2.5 text-right text-[#002D62]">{totalValue.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
-                    <td className="px-5 py-2.5 text-right text-slate-500">100%</td>
+                    <td className="px-5 py-2.5 text-center text-[#005691] tabular-nums">{eqList.length}</td>
+                    <td className="px-5 py-2.5 text-right text-[#002D62] tabular-nums">{totalValue.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                    <td className="px-5 py-2.5 text-right text-slate-500 tabular-nums">100.0%</td>
                   </tr>
                 </tbody>
               </table>
@@ -7035,7 +8193,7 @@ function UserManagement({ currentUser, equipments = [] }) {
               <option value="ทั้งหมด">สิทธิ์ทั้งหมด</option>
               <option value="admin">ผู้ดูแลระบบ</option>
               <option value="staff">เจ้าหน้าที่พัสดุ</option>
-              <option value="technician">ช่างซ่อมบำรุง</option>
+              <option value="committee">คณะกรรมการตรวจสอบ</option>
               <option value="viewer">ผู้ใช้ทั่วไป</option>
             </select>
           </div>
@@ -7075,107 +8233,399 @@ function UserManagement({ currentUser, equipments = [] }) {
         </div>
       )}
 
-      {/* ===== AUDIT TRAIL TAB ===== */}
-      {activeTab === 'audit' && (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-            <div className="relative w-full sm:w-72">
-              <input
-                type="text"
-                placeholder="ค้นหารหัส, ชื่อครุภัณฑ์, ผู้แก้ไข..."
-                value={auditSearch}
-                onChange={e => setAuditSearch(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 pl-9 text-xs outline-none focus:ring-2 focus:ring-[#005691]"
-              />
-              <span className="absolute left-3 top-2.5 text-slate-400 text-xs">🔍</span>
-              {auditSearch && (
-                <button onClick={() => setAuditSearch('')} className="absolute right-3 top-2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer">✕</button>
-              )}
+      {/* ===== SYSTEM LOGS TAB (บันทึกระบบแยกตามช่วงเวลาและการกระทำ) ===== */}
+      {activeTab === 'audit' && (() => {
+        const SYSTEM_CATEGORIES = [
+          { key: 'all', label: 'ทั้งหมด' },
+          { key: 'auth', label: 'เข้าใช้งาน / ผู้ใช้' },
+          { key: 'asset', label: 'ทะเบียนครุภัณฑ์' },
+          { key: 'transfer', label: 'โอนย้าย / ยืม-คืน' },
+          { key: 'maintenance_audit', label: 'แจ้งซ่อม / ตรวจนับ' },
+          { key: 'disposal', label: 'จำหน่ายครุภัณฑ์' }
+        ];
+        const timeSlots = Array.from({ length: 25 }, (_, i) => `${String(i).padStart(2, '0')}:00`);
+        const toMinutes = (hhmm) => {
+          const [h, m] = String(hhmm || '00:00').split(':').map(Number);
+          return (h || 0) * 60 + (m || 0);
+        };
+        const minMinutes = toMinutes(logStartTime);
+        const maxMinutes = toMinutes(logEndTime);
+
+        const formatThaiShortDate = (dateStr) => {
+          if (!dateStr) return '-';
+          const [y, m, d] = dateStr.split('-').map(Number);
+          const dt = new Date(y, (m || 1) - 1, d || 1);
+          return dt.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
+        };
+        const spanDays = (() => {
+          const s = new Date(logStartDate);
+          const e = new Date(logEndDate);
+          return Math.max(1, Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1);
+        })();
+
+        const q = auditSearch.trim().toLowerCase();
+        const logsInTimeAndSearch = allAuditLogs.filter(log => {
+          if (!log.created_at) return false;
+          const dt = new Date(log.created_at);
+          if (Number.isNaN(dt.getTime())) return false;
+          const localDay = toLocalDateInput(dt);
+          if (logStartDate && localDay < logStartDate) return false;
+          if (logEndDate && localDay > logEndDate) return false;
+
+          const mins = dt.getHours() * 60 + dt.getMinutes();
+          if (mins < minMinutes || mins > maxMinutes) return false;
+
+          if (!q) return true;
+          return (
+            (log.actor_name || '').toLowerCase().includes(q) ||
+            (log.actor_username || '').toLowerCase().includes(q) ||
+            (log.action || '').toLowerCase().includes(q) ||
+            (log.target_code || '').toLowerCase().includes(q) ||
+            (log.target_name || '').toLowerCase().includes(q) ||
+            (log.details || '').toLowerCase().includes(q)
+          );
+        });
+
+        const categoryCounts = {
+          all: logsInTimeAndSearch.length,
+          auth: 0,
+          asset: 0,
+          transfer: 0,
+          maintenance_audit: 0,
+          disposal: 0
+        };
+        logsInTimeAndSearch.forEach(l => {
+          const cat = categoryCounts[l.category] !== undefined ? l.category : 'asset';
+          categoryCounts[cat] += 1;
+        });
+
+        const filteredSystemLogs = logCategoryFilter === 'all'
+          ? logsInTimeAndSearch
+          : logsInTimeAndSearch.filter(l => (l.category || 'asset') === logCategoryFilter);
+
+        // จัดกลุ่มตามวันที่ (ใหม่สุดขึ้นก่อน)
+        const groupedDays = [];
+        const dayMap = new Map();
+        filteredSystemLogs.forEach(log => {
+          const dayKey = toLocalDateInput(log.created_at);
+          if (!dayMap.has(dayKey)) {
+            const arr = [];
+            dayMap.set(dayKey, arr);
+            groupedDays.push({ dayKey, items: arr });
+          }
+          dayMap.get(dayKey).push(log);
+        });
+
+        const getActionBadgeStyle = (log) => {
+          if (log.action === 'เข้าสู่ระบบ') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+          if (log.action === 'ออกจากระบบ') return 'bg-slate-100 text-slate-700 border-slate-300';
+          if (log.category === 'auth') return 'bg-violet-50 text-violet-700 border-violet-200';
+          if (log.category === 'transfer') return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+          if (log.category === 'maintenance_audit') return 'bg-amber-50 text-amber-800 border-amber-200';
+          if (log.category === 'disposal') return 'bg-rose-50 text-rose-700 border-rose-200';
+          return 'bg-sky-50 text-[#005691] border-sky-200';
+        };
+
+        return (
+          <div className="space-y-4">
+            {/* Filter Card Header ตามรูปแบบภาพอ้างอิง */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-3.5">
+              {/* Top Row: Badge + Title + Date Range Summary + Refresh */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-[#002D62] font-extrabold text-base shrink-0">
+                    📋
+                  </div>
+                  <div>
+                    <h2 className="text-base font-extrabold text-[#002D62] leading-tight">บันทึกระบบ</h2>
+                    <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                      {logStartDate === logEndDate
+                        ? formatThaiShortDate(logStartDate)
+                        : `${formatThaiShortDate(logStartDate)} — ${formatThaiShortDate(logEndDate)}`}{' '}
+                      · {spanDays} วัน · {filteredSystemLogs.length} รายการ
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={fetchAllAuditLogs}
+                  disabled={loadingAllLogs}
+                  className="bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold px-3.5 py-2 rounded-xl border border-slate-300 shadow-2xs transition cursor-pointer flex items-center gap-1.5"
+                >
+                  <span className={loadingAllLogs ? 'animate-spin' : ''}>🔄</span>
+                  <span>รีเฟรชข้อมูล</span>
+                </button>
+              </div>
+
+              {/* Row 1: Preset buttons + Range shift arrows + Date inputs */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl gap-1">
+                  {[
+                    { key: 'today', label: 'วันนี้' },
+                    { key: 'yesterday', label: 'เมื่อวาน' },
+                    { key: '7d', label: '7 วัน' },
+                    { key: '30d', label: '30 วัน' }
+                  ].map(p => (
+                    <button
+                      key={p.key}
+                      type="button"
+                      onClick={() => applyDatePreset(p.key)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        datePreset === p.key
+                          ? 'bg-[#005691] text-white shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="hidden sm:block h-6 w-px bg-slate-200 mx-1"></div>
+
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => shiftRangeWindow(-1)}
+                    className="w-8 h-8 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-xs font-bold cursor-pointer"
+                    title="ช่วงก่อนหน้า"
+                  >
+                    ‹
+                  </button>
+                  <input
+                    type="date"
+                    value={logStartDate}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setDatePreset('custom');
+                      setLogStartDate(val);
+                      if (val && logEndDate && val > logEndDate) setLogEndDate(val);
+                    }}
+                    className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-700 outline-none focus:ring-2 focus:ring-[#005691]"
+                  />
+                  <span className="text-slate-400 text-xs">—</span>
+                  <input
+                    type="date"
+                    value={logEndDate}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setDatePreset('custom');
+                      setLogEndDate(val);
+                      if (val && logStartDate && val < logStartDate) setLogStartDate(val);
+                    }}
+                    className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-700 outline-none focus:ring-2 focus:ring-[#005691]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => shiftRangeWindow(1)}
+                    className="w-8 h-8 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-xs font-bold cursor-pointer"
+                    title="ช่วงถัดไป"
+                  >
+                    ›
+                  </button>
+                </div>
+              </div>
+
+              {/* Row 2: Time Range Selectors + Search */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                  <span className="font-medium">ช่วงเวลา</span>
+                  <select
+                    value={logStartTime}
+                    onChange={e => {
+                      const v = e.target.value;
+                      setLogStartTime(v);
+                      if (toMinutes(v) > toMinutes(logEndTime)) setLogEndTime(v);
+                    }}
+                    className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:ring-2 focus:ring-[#005691] cursor-pointer"
+                  >
+                    {timeSlots.map(t => (
+                      <option key={`start-${t}`} value={t}>{t}</option>
+                    ))}
+                  </select>
+                  <span className="text-slate-400">—</span>
+                  <select
+                    value={logEndTime}
+                    onChange={e => {
+                      const v = e.target.value;
+                      setLogEndTime(v);
+                      if (toMinutes(v) < toMinutes(logStartTime)) setLogStartTime(v);
+                    }}
+                    className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:ring-2 focus:ring-[#005691] cursor-pointer"
+                  >
+                    {timeSlots.map(t => (
+                      <option key={`end-${t}`} value={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="hidden sm:block h-6 w-px bg-slate-200 mx-0.5"></div>
+
+                <div className="relative flex-1 min-w-[220px] max-w-md">
+                  <input
+                    type="text"
+                    placeholder="ค้นหาชื่อผู้ใช้งาน รหัส หรือรายการ..."
+                    value={auditSearch}
+                    onChange={e => setAuditSearch(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-1.5 pl-9 text-xs outline-none focus:ring-2 focus:ring-[#005691]"
+                  />
+                  <span className="absolute left-3 top-2 text-slate-400 text-xs">🔍</span>
+                  {auditSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setAuditSearch('')}
+                      className="absolute right-3 top-1.5 text-slate-400 hover:text-slate-600 text-xs cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Row 3: Action Category Pills */}
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                {SYSTEM_CATEGORIES.map(cat => {
+                  const isActive = logCategoryFilter === cat.key;
+                  const count = categoryCounts[cat.key] || 0;
+                  return (
+                    <button
+                      key={cat.key}
+                      type="button"
+                      onClick={() => setLogCategoryFilter(cat.key)}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                        isActive
+                          ? 'bg-[#0f172a] text-white shadow-xs'
+                          : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span>{cat.label}</span>
+                      <span className={`text-[11px] tabular-nums ${isActive ? 'text-slate-300' : 'text-slate-400'}`}>
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <button
-              onClick={fetchAllAuditLogs}
-              disabled={loadingAllLogs}
-              className="bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold px-3.5 py-2 rounded-xl border border-slate-300 shadow-2xs transition cursor-pointer flex items-center gap-1.5"
-            >
-              <span className={loadingAllLogs ? "animate-spin" : ""}>🔄</span>
-              <span>รีเฟรชข้อมูล</span>
-            </button>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
+            {/* Grouped Log Timeline / Table */}
             {loadingAllLogs ? (
-              <div className="py-12 text-center text-slate-400 text-xs">
-                <span className="inline-block animate-spin mr-2">⏳</span> กำลังโหลดประวัติการแก้ไขข้อมูล...
+              <div className="bg-white rounded-2xl border border-slate-200 py-12 text-center text-slate-400 text-xs shadow-2xs">
+                <span className="inline-block animate-spin mr-2">⏳</span> กำลังโหลดบันทึกระบบ...
               </div>
-            ) : allAuditLogs.length === 0 ? (
-              <div className="py-12 text-center text-slate-400 text-xs">
-                ยังไม่มีบันทึกประวัติการแก้ไขในระบบ
+            ) : filteredSystemLogs.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 py-14 text-center text-slate-400 text-xs shadow-2xs">
+                ไม่พบบันทึกระบบในช่วงวัน-เวลา หรือหมวดหมู่ที่เลือก
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-[11px]">
-                    <tr>
-                      <th className="px-5 py-3.5 whitespace-nowrap">วัน-เวลาที่แก้ไข</th>
-                      <th className="px-5 py-3.5 whitespace-nowrap">รหัส & ชื่อครุภัณฑ์</th>
-                      <th className="px-5 py-3.5 whitespace-nowrap">การดำเนินการ</th>
-                      <th className="px-5 py-3.5 whitespace-nowrap">ผู้ดำเนินการ</th>
-                      <th className="px-5 py-3.5">รายละเอียดการเปลี่ยนแปลง</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {allAuditLogs
-                      .filter(log => {
-                        if (!auditSearch.trim()) return true;
-                        const q = auditSearch.toLowerCase();
-                        return (
-                          (log.equipment_code || '').toLowerCase().includes(q) ||
-                          (log.equipment_name || '').toLowerCase().includes(q) ||
-                          (log.modified_by || '').toLowerCase().includes(q) ||
-                          (log.changes || '').toLowerCase().includes(q) ||
-                          (log.action || '').toLowerCase().includes(q)
-                        );
-                      })
-                      .map((log) => {
-                        const logDate = log.modified_at ? new Date(log.modified_at) : null;
-                        const dateStr = logDate 
-                          ? logDate.toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' }) + ' ' + 
-                            logDate.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.'
-                          : '-';
-
-                        return (
-                          <tr key={log.id} className="hover:bg-slate-50/80 transition">
-                            <td className="px-5 py-3.5 whitespace-nowrap text-slate-500 font-mono text-[11px]">
-                              🕒 {dateStr}
-                            </td>
-                            <td className="px-5 py-3.5 whitespace-nowrap">
-                              <div className="font-bold text-[#005691] font-mono">{log.equipment_code || `#${log.equipment_id}`}</div>
-                              <div className="text-slate-700 text-[11px] truncate max-w-xs">{log.equipment_name || 'ครุภัณฑ์ในระบบ'}</div>
-                            </td>
-                            <td className="px-5 py-3.5 whitespace-nowrap">
-                              <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
-                                {log.action || 'แก้ไขข้อมูล'}
-                              </span>
-                            </td>
-                            <td className="px-5 py-3.5 whitespace-nowrap">
-                              <span className="font-semibold text-slate-800 bg-slate-100 px-2.5 py-1 rounded-lg text-[11px]">
-                                👤 {log.modified_by || 'ผู้ดูแลระบบ'}
-                              </span>
-                            </td>
-                            <td className="px-5 py-3.5 text-slate-600 font-mono text-[11px] leading-relaxed">
-                              {log.changes || '-'}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                  </tbody>
-                </table>
+              <div className="space-y-4">
+                {groupedDays.map(group => {
+                  const [gy, gm, gd] = group.dayKey.split('-').map(Number);
+                  const groupDateObj = new Date(gy, (gm || 1) - 1, gd || 1);
+                  const groupHeading = groupDateObj.toLocaleDateString('th-TH', {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric'
+                  });
+                  return (
+                    <div key={group.dayKey} className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
+                      <div className="px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                        <span className="text-xs font-bold text-[#002D62]">{groupHeading}</span>
+                        <span className="text-[11px] font-semibold text-slate-500 tabular-nums">{group.items.length} รายการ</span>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-50/60 border-b border-slate-200 text-slate-500 font-bold uppercase text-[11px]">
+                            <tr>
+                              <th className="px-5 py-2.5 whitespace-nowrap w-28">เวลา</th>
+                              <th className="px-5 py-2.5 whitespace-nowrap w-44">การกระทำ</th>
+                              <th className="px-5 py-2.5 whitespace-nowrap w-48">ผู้ใช้งาน / ช่วงล็อกอิน</th>
+                              <th className="px-5 py-2.5 whitespace-nowrap w-56">เป้าหมาย / รายการ</th>
+                              <th className="px-5 py-2.5">รายละเอียด</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {group.items.map(log => {
+                              const dt = new Date(log.created_at);
+                              const timeStr = dt.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                              const sessionTimeStr = log.session_started_at
+                                ? new Date(log.session_started_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
+                                : '';
+                              return (
+                                <tr key={log.id} className="hover:bg-slate-50/80 transition">
+                                  <td className="px-5 py-3 whitespace-nowrap text-slate-500 font-mono text-[11px] tabular-nums">
+                                    {timeStr} น.
+                                  </td>
+                                  <td className="px-5 py-3 whitespace-nowrap">
+                                    <span className={`px-2.5 py-0.5 rounded border text-[11px] font-semibold ${getActionBadgeStyle(log)}`}>
+                                      {log.action || 'ดำเนินการ'}
+                                    </span>
+                                  </td>
+                                  <td className="px-5 py-3 whitespace-nowrap">
+                                    <div className="font-semibold text-slate-800">{log.actor_name || 'ผู้ดูแลระบบ'}</div>
+                                    <div className="flex flex-wrap items-center gap-1 mt-0.5 text-[10px] text-slate-500">
+                                      {log.actor_username && <span>@{log.actor_username}</span>}
+                                      {sessionTimeStr && (
+                                        <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.2 rounded">
+                                          ล็อกอิน {sessionTimeStr} น.
+                                        </span>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td className="px-5 py-3 whitespace-nowrap">
+                                    {log.target_code || log.target_name ? (
+                                      <div>
+                                        {log.target_code && (
+                                          <div className="font-bold text-[#005691] font-mono">{log.target_code}</div>
+                                        )}
+                                        <div className="text-slate-700 text-[11px] truncate max-w-[220px]">
+                                          {log.target_name || '-'}
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <span className="text-slate-400">-</span>
+                                    )}
+                                  </td>
+                                  <td className="px-5 py-3 text-slate-600 text-[11px] leading-relaxed">
+                                    {(() => {
+                                      const raw = log.details;
+                                      if (!raw) return '-';
+                                      if (typeof raw === 'string' && raw.trim().startsWith('[')) {
+                                        try {
+                                          const parsed = JSON.parse(raw);
+                                          if (Array.isArray(parsed)) {
+                                            return (
+                                              <div className="space-y-0.5">
+                                                {parsed.map((c, ci) => (
+                                                  <div key={ci}>
+                                                    <span className="font-semibold text-slate-700">{c.field}:</span>{' '}
+                                                    <span className="text-slate-400">{c.oldValue || '-'}</span> →{' '}
+                                                    <span className="font-medium text-slate-800">{c.newValue || '-'}</span>
+                                                  </div>
+                                                ))}
+                                              </div>
+                                            );
+                                          }
+                                        } catch {}
+                                      }
+                                      return raw;
+                                    })()}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Modal เพิ่ม / แก้ไข ผู้ใช้งาน */}
       {isModalOpen && (
@@ -7246,7 +8696,7 @@ function UserManagement({ currentUser, equipments = [] }) {
                 >
                   <option value="admin">🛡️ ผู้ดูแลระบบ (Administrator)</option>
                   <option value="staff">📋 เจ้าหน้าที่พัสดุ (Staff)</option>
-                  <option value="technician">🔧 ช่างซ่อมบำรุง (Technician)</option>
+                  <option value="committee">📋 คณะกรรมการตรวจสอบ (Committee)</option>
                   <option value="viewer">👁️ ผู้ใช้งานทั่วไป (Viewer)</option>
                 </select>
               </div>
@@ -7864,12 +9314,16 @@ function ImportAssetsModal({ onClose, onImportSuccess }) {
 function App() {
   const [currentUser, setCurrentUser] = useState(() => {
     const saved = localStorage.getItem('user_profile');
+    const savedSessionStart = localStorage.getItem('session_started_at') || '';
     if (saved) {
-      try { return JSON.parse(saved); } catch (e) {}
+      try {
+        const parsed = JSON.parse(saved);
+        return { ...parsed, session_started_at: parsed.session_started_at || savedSessionStart };
+      } catch (e) {}
     }
     const uname = localStorage.getItem('username');
     const role = localStorage.getItem('role') || 'admin';
-    return uname ? { username: uname, role, full_name: 'ผู้ดูแลระบบ ม.อ.' } : null;
+    return uname ? { username: uname, role, full_name: 'ผู้ดูแลระบบ ม.อ.', session_started_at: savedSessionStart } : null;
   });
 
   const [equipments, setEquipments] = useState([]);
@@ -7881,15 +9335,40 @@ function App() {
   const [audits, setAudits] = useState([]);
   const [disposals, setDisposals] = useState([]);
   const [fiscalYearsData, setFiscalYearsData] = useState([]);
-  const [deliveryTrucks, setDeliveryTrucks] = useState([]);
   const [singleTagItem, setSingleTagItem] = useState(null);
   const [batchPrintData, setBatchPrintData] = useState(null);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  // Dialog ยืนยันการดำเนินการ (Confirm Modal)
+  const [confirmDialog, setConfirmDialog] = useState({
+    isOpen: false,
+    title: '',
+    message: '',
+    confirmText: 'ยืนยัน',
+    cancelText: 'ยกเลิก',
+    type: 'danger',
+    onConfirm: null
+  });
+
+  const showConfirm = ({ title, message, confirmText = 'ยืนยัน', cancelText = 'ยกเลิก', type = 'danger', onConfirm }) => {
+    setConfirmDialog({
+      isOpen: true,
+      title,
+      message,
+      confirmText,
+      cancelText,
+      type,
+      onConfirm: async () => {
+        setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+        if (onConfirm) await onConfirm();
+      }
+    });
+  };
+
   const fetchAllData = async () => {
     try {
-      const [eqRes, logsRes, repRes, catRes, deptRes, locRes, audRes, dispRes, fyRes, truckRes] = await Promise.all([
+      const [eqRes, logsRes, repRes, catRes, deptRes, locRes, audRes, dispRes, fyRes] = await Promise.all([
         axios.get('http://localhost:5000/api/equipments').catch(() => ({ data: [] })),
         axios.get('http://localhost:5000/api/logs').catch(() => ({ data: [] })),
         axios.get('http://localhost:5000/api/maintenance').catch(() => ({ data: [] })),
@@ -7898,8 +9377,7 @@ function App() {
         axios.get('http://localhost:5000/api/locations').catch(() => ({ data: [] })),
         axios.get('http://localhost:5000/api/audits').catch(() => ({ data: [] })),
         axios.get('http://localhost:5000/api/disposals').catch(() => ({ data: [] })),
-        axios.get('http://localhost:5000/api/fiscal-years').catch(() => ({ data: [] })),
-        axios.get('http://localhost:5000/api/delivery-trucks').catch(() => ({ data: [] }))
+        axios.get('http://localhost:5000/api/fiscal-years').catch(() => ({ data: [] }))
       ]);
       setEquipments(Array.isArray(eqRes.data) ? eqRes.data : []);
       setLogs(Array.isArray(logsRes.data) ? logsRes.data : []);
@@ -7910,21 +9388,44 @@ function App() {
       setAudits(Array.isArray(audRes.data) ? audRes.data : []);
       setDisposals(Array.isArray(dispRes.data) ? dispRes.data : []);
       setFiscalYearsData(Array.isArray(fyRes.data) ? fyRes.data : []);
-      setDeliveryTrucks(Array.isArray(truckRes.data) ? truckRes.data : []);
     } catch (error) {
       console.error(error);
     }
   };
 
   useEffect(() => {
-    if (currentUser) fetchAllData();
+    if (currentUser) {
+      const sessionStart = currentUser.session_started_at || localStorage.getItem('session_started_at') || new Date().toISOString();
+      if (!localStorage.getItem('session_started_at')) {
+        localStorage.setItem('session_started_at', sessionStart);
+      }
+      axios.defaults.headers.common['x-user-name'] = encodeURIComponent(currentUser.full_name || currentUser.username || '');
+      axios.defaults.headers.common['x-user-username'] = encodeURIComponent(currentUser.username || '');
+      axios.defaults.headers.common['x-user-role'] = encodeURIComponent(currentUser.role || '');
+      axios.defaults.headers.common['x-session-start'] = encodeURIComponent(sessionStart);
+      fetchAllData();
+    } else {
+      delete axios.defaults.headers.common['x-user-name'];
+      delete axios.defaults.headers.common['x-user-username'];
+      delete axios.defaults.headers.common['x-user-role'];
+      delete axios.defaults.headers.common['x-session-start'];
+    }
   }, [currentUser]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await axios.post('http://localhost:5000/api/logout', {
+        username: currentUser?.username,
+        full_name: currentUser?.full_name,
+        role: currentUser?.role,
+        session_started_at: currentUser?.session_started_at || localStorage.getItem('session_started_at') || ''
+      });
+    } catch {}
     localStorage.removeItem('token');
     localStorage.removeItem('username');
     localStorage.removeItem('role');
     localStorage.removeItem('user_profile');
+    localStorage.removeItem('session_started_at');
     setCurrentUser(null);
   };
 
@@ -7943,80 +9444,97 @@ function App() {
   const role = currentUser?.role || 'viewer';
   const isAdmin = role === 'admin';
   const isStaff = role === 'staff';
-  const isTechnician = role === 'technician';
+  const isCommittee = role === 'committee';
   const canManage = isAdmin || isStaff;
+  const canAudit = isAdmin || isStaff || isCommittee;
   const canRepair = true; // ทุกสิทธิ์รวมถึงผู้ใช้งานทั่วไป (Viewer) สามารถเข้าดูและส่งแจ้งซ่อมได้
 
   return (
-    <Router>
-      <div className="flex h-screen overflow-hidden bg-slate-50 font-sans text-slate-800">
-        {/* Sidebar — อยู่คงที่ fixed บนมือถือ, static/fixed ใน container บน desktop */}
-        <Sidebar
-          currentUser={currentUser}
-          onLogout={handleLogout}
-          isOpen={sidebarOpen}
-          onClose={() => setSidebarOpen(false)}
-        />
-
-        {/* Right Main Content — เลื่อนเฉพาะส่วน main ด้านใน */}
-        <div className={`flex-1 flex flex-col h-screen overflow-hidden min-w-0 ${(batchPrintData || singleTagItem) ? 'no-print' : ''}`}>
-          <Topbar
+    <ConfirmContext.Provider value={{ showConfirm }}>
+      <Router>
+        <div className="flex h-screen overflow-hidden bg-slate-50 font-sans text-slate-800">
+          {/* Sidebar — อยู่คงที่ fixed บนมือถือ, static/fixed ใน container บน desktop */}
+          <Sidebar
             currentUser={currentUser}
             onLogout={handleLogout}
-            onMenuToggle={() => setSidebarOpen(o => !o)}
-            equipments={equipments}
-            repairs={repairs}
+            isOpen={sidebarOpen}
+            onClose={() => setSidebarOpen(false)}
           />
 
-          <main className="flex-1 overflow-y-auto">
-            <Routes>
-              {/* หน้าที่ทุกสิทธิ์เข้าดูได้ */}
-              <Route path="/" element={<Dashboard equipments={equipments} logs={logs} repairs={repairs} currentUser={currentUser} />} />
-              <Route path="/manage" element={<Management equipments={equipments} categoriesData={categories} departmentsData={departmentsData} deliveryTrucks={deliveryTrucks} fetchAllData={fetchAllData} currentUser={currentUser} onOpenSingleTag={eq => setSingleTagItem(eq)} onOpenBatchPrint={handleOpenBatchPrint} onOpenImport={() => setIsImportModalOpen(true)} allowAdd={false} />} />
-              <Route path="/tags" element={role !== 'viewer' ? <AssetTagsPage equipments={equipments} onOpenSingleTag={eq => setSingleTagItem(eq)} onOpenBatchPrint={handleOpenBatchPrint} /> : <Navigate to="/manage" replace />} />
+          {/* Right Main Content — เลื่อนเฉพาะส่วน main ด้านใน */}
+          <div className={`flex-1 flex flex-col h-screen overflow-hidden min-w-0 ${(batchPrintData || singleTagItem) ? 'no-print' : ''}`}>
+            <Topbar
+              currentUser={currentUser}
+              onLogout={handleLogout}
+              onMenuToggle={() => setSidebarOpen(o => !o)}
+              equipments={equipments}
+              repairs={repairs}
+              logs={logs}
+              disposals={disposals}
+            />
 
-              {/* หน้าเฉพาะ Admin และ เจ้าหน้าที่พัสดุ (Staff) */}
-              <Route path="/purchase" element={canManage ? <PurchaseDetailsPage equipments={equipments} fiscalYearsData={fiscalYearsData} deliveryTrucks={deliveryTrucks} fetchAllData={fetchAllData} currentUser={currentUser} /> : <Navigate to="/manage" replace />} />
-              <Route path="/categories" element={canManage ? <CategoriesPage equipments={equipments} categories={categories} fetchAllData={fetchAllData} currentUser={currentUser} onOpenSingleTag={eq => setSingleTagItem(eq)} /> : <Navigate to="/manage" replace />} />
-              <Route path="/departments" element={canManage ? <DepartmentsPage equipments={equipments} departmentsData={departmentsData} locationsData={locationsData} fetchAllData={fetchAllData} currentUser={currentUser} onOpenSingleTag={eq => setSingleTagItem(eq)} /> : <Navigate to="/manage" replace />} />
-              <Route path="/receive" element={canManage ? <ReceivePage equipments={equipments} categories={categories} departmentsData={departmentsData} locationsData={locationsData} fiscalYearsData={fiscalYearsData} deliveryTrucks={deliveryTrucks} fetchAllData={fetchAllData} currentUser={currentUser} onOpenSingleTag={eq => setSingleTagItem(eq)} onOpenBatchPrint={handleOpenBatchPrint} onOpenImport={() => setIsImportModalOpen(true)} /> : <Navigate to="/manage" replace />} />
-              <Route path="/transfer" element={canManage ? <TransferPage equipments={equipments} logs={logs} departmentsData={departmentsData} locationsData={locationsData} fetchAllData={fetchAllData} currentUser={currentUser} /> : <Navigate to="/manage" replace />} />
-              <Route path="/audit" element={canManage ? <AuditPage equipments={equipments} audits={audits} fetchAllData={fetchAllData} currentUser={currentUser} /> : <Navigate to="/manage" replace />} />
-              <Route path="/disposal" element={canManage ? <DisposalPage equipments={equipments} disposals={disposals} fetchAllData={fetchAllData} currentUser={currentUser} /> : <Navigate to="/manage" replace />} />
-              <Route path="/logs" element={canManage ? <ReceivePage equipments={equipments} categories={categories} departmentsData={departmentsData} locationsData={locationsData} fiscalYearsData={fiscalYearsData} fetchAllData={fetchAllData} currentUser={currentUser} onOpenSingleTag={eq => setSingleTagItem(eq)} onOpenBatchPrint={handleOpenBatchPrint} onOpenImport={() => setIsImportModalOpen(true)} /> : <Navigate to="/manage" replace />} />
+            <main className="flex-1 overflow-y-auto">
+              <Routes>
+                {/* หน้าที่ทุกสิทธิ์เข้าดูได้ */}
+                <Route path="/" element={<Dashboard equipments={equipments} logs={logs} repairs={repairs} disposals={disposals} currentUser={currentUser} />} />
+                <Route path="/manage" element={<Management equipments={equipments} categoriesData={categories} departmentsData={departmentsData} fetchAllData={fetchAllData} currentUser={currentUser} onOpenSingleTag={eq => setSingleTagItem(eq)} onOpenBatchPrint={handleOpenBatchPrint} onOpenImport={() => setIsImportModalOpen(true)} allowAdd={false} />} />
+                <Route path="/tags" element={canManage ? <AssetTagsPage equipments={equipments} onOpenSingleTag={eq => setSingleTagItem(eq)} onOpenBatchPrint={handleOpenBatchPrint} /> : <Navigate to="/manage" replace />} />
 
-              {/* หน้าแจ้งซ่อม & ซ่อมบำรุง ทุกสิทธิ์รวมถึงผู้ใช้งานทั่วไป (Viewer) สามารถเข้าดูและส่งแจ้งซ่อมได้ */}
-              <Route path="/repairs" element={<RepairsPage equipments={equipments} repairs={repairs} fetchAllData={fetchAllData} currentUser={currentUser} />} />
+                {/* หน้าเฉพาะ Admin และ เจ้าหน้าที่พัสดุ (Staff) */}
+                <Route path="/purchase" element={canManage ? <PurchaseDetailsPage equipments={equipments} fiscalYearsData={fiscalYearsData} fetchAllData={fetchAllData} currentUser={currentUser} /> : <Navigate to="/manage" replace />} />
+                <Route path="/categories" element={canManage ? <CategoriesPage equipments={equipments} categories={categories} fetchAllData={fetchAllData} currentUser={currentUser} onOpenSingleTag={eq => setSingleTagItem(eq)} /> : <Navigate to="/manage" replace />} />
+                <Route path="/departments" element={canManage ? <DepartmentsPage equipments={equipments} departmentsData={departmentsData} locationsData={locationsData} fetchAllData={fetchAllData} currentUser={currentUser} onOpenSingleTag={eq => setSingleTagItem(eq)} /> : <Navigate to="/manage" replace />} />
+                <Route path="/receive" element={canManage ? <ReceivePage equipments={equipments} categories={categories} departmentsData={departmentsData} locationsData={locationsData} fiscalYearsData={fiscalYearsData} fetchAllData={fetchAllData} currentUser={currentUser} onOpenSingleTag={eq => setSingleTagItem(eq)} onOpenBatchPrint={handleOpenBatchPrint} onOpenImport={() => setIsImportModalOpen(true)} /> : <Navigate to="/manage" replace />} />
+                <Route path="/transfer" element={canManage ? <TransferPage equipments={equipments} logs={logs} departmentsData={departmentsData} locationsData={locationsData} fetchAllData={fetchAllData} currentUser={currentUser} /> : <Navigate to="/manage" replace />} />
+                <Route path="/audit" element={canAudit ? <AuditPage equipments={equipments} audits={audits} fetchAllData={fetchAllData} currentUser={currentUser} /> : <Navigate to="/manage" replace />} />
+                <Route path="/disposal" element={canManage ? <DisposalPage equipments={equipments} disposals={disposals} fetchAllData={fetchAllData} currentUser={currentUser} /> : <Navigate to="/manage" replace />} />
+                <Route path="/logs" element={canManage ? <ReceivePage equipments={equipments} categories={categories} departmentsData={departmentsData} locationsData={locationsData} fiscalYearsData={fiscalYearsData} fetchAllData={fetchAllData} currentUser={currentUser} onOpenSingleTag={eq => setSingleTagItem(eq)} onOpenBatchPrint={handleOpenBatchPrint} onOpenImport={() => setIsImportModalOpen(true)} /> : <Navigate to="/manage" replace />} />
 
-              {/* หน้าจัดการผู้ใช้ & สิทธิ์ เฉพาะ Admin เท่านั้น */}
-              <Route 
-                path="/users" 
-                element={
-                  isAdmin 
-                    ? <UserManagement currentUser={currentUser} equipments={equipments} /> 
-                    : <Navigate to="/manage" replace />
-                } 
-              />
+                {/* หน้าแจ้งซ่อม & ซ่อมบำรุง ทุกสิทธิ์รวมถึงผู้ใช้งานทั่วไป (Viewer) สามารถเข้าดูและส่งแจ้งซ่อมได้ */}
+                <Route path="/repairs" element={<RepairsPage equipments={equipments} repairs={repairs} fetchAllData={fetchAllData} currentUser={currentUser} />} />
 
-              <Route path="*" element={<Navigate to="/manage" replace />} />
-            </Routes>
-          </main>
+                {/* หน้าจัดการผู้ใช้ & สิทธิ์ เฉพาะ Admin เท่านั้น */}
+                <Route 
+                  path="/users" 
+                  element={
+                    isAdmin 
+                      ? <UserManagement currentUser={currentUser} equipments={equipments} /> 
+                      : <Navigate to="/manage" replace />
+                  } 
+                />
+
+                <Route path="*" element={<Navigate to="/manage" replace />} />
+              </Routes>
+            </main>
+          </div>
+
+          {/* Single Print Modal */}
+          {singleTagItem && <SingleTagModal equipment={singleTagItem} onClose={() => setSingleTagItem(null)} />}
+
+          {/* Batch Print Modal */}
+          {batchPrintData && (
+            <BatchPrintModal equipments={batchPrintData.items} defaultSize={batchPrintData.size} defaultOrg={batchPrintData.org} onClose={() => setBatchPrintData(null)} />
+          )}
+
+          {/* Import Excel / CSV Modal */}
+          {isImportModalOpen && (
+            <ImportAssetsModal onClose={() => setIsImportModalOpen(false)} onImportSuccess={fetchAllData} />
+          )}
+
+          {/* Confirmation Modal */}
+          <ConfirmModal
+            isOpen={confirmDialog.isOpen}
+            title={confirmDialog.title}
+            message={confirmDialog.message}
+            confirmText={confirmDialog.confirmText}
+            cancelText={confirmDialog.cancelText}
+            type={confirmDialog.type}
+            onConfirm={confirmDialog.onConfirm}
+            onCancel={() => setConfirmDialog(prev => ({ ...prev, isOpen: false }))}
+          />
         </div>
-
-        {/* Single Print Modal */}
-        {singleTagItem && <SingleTagModal equipment={singleTagItem} onClose={() => setSingleTagItem(null)} />}
-
-        {/* Batch Print Modal */}
-        {batchPrintData && (
-          <BatchPrintModal equipments={batchPrintData.items} defaultSize={batchPrintData.size} defaultOrg={batchPrintData.org} onClose={() => setBatchPrintData(null)} />
-        )}
-
-        {/* Import Excel / CSV Modal */}
-        {isImportModalOpen && (
-          <ImportAssetsModal onClose={() => setIsImportModalOpen(false)} onImportSuccess={fetchAllData} />
-        )}
-      </div>
-    </Router>
+      </Router>
+    </ConfirmContext.Provider>
   );
 }
 

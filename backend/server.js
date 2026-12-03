@@ -16,9 +16,9 @@ app.use(express.json({ limit: '10mb' }));
 // In-Memory Fallback Database
 let memoryDb = {
   equipments: [
-    { id: 1, name: 'MacBook Pro M2', category: 'IT', status: 'พร้อมใช้งาน', created_at: new Date().toISOString() },
-    { id: 2, name: 'โปรเจคเตอร์ Epson', category: 'Electronics', status: 'กำลังถูกยืม', created_at: new Date().toISOString() },
-    { id: 3, name: 'เครื่องปริ้น Canon LBP2900', category: 'IT', status: 'ส่งซ่อม', created_at: new Date().toISOString() }
+    { id: 1, code: 'KYL-IT-001-2570', name: 'MacBook Pro M2', category: 'คอมพิวเตอร์และอุปกรณ์', fiscal_year: '2570', status: 'พร้อมใช้งาน', created_at: new Date().toISOString() },
+    { id: 2, code: 'KYL-EL-002-2570', name: 'โปรเจคเตอร์ Epson', category: 'อิเล็กทรอนิกส์', fiscal_year: '2570', status: 'กำลังถูกยืม', created_at: new Date().toISOString() },
+    { id: 3, code: 'KYL-IT-003-2570', name: 'เครื่องปริ้น Canon LBP2900', category: 'คอมพิวเตอร์และอุปกรณ์', fiscal_year: '2570', status: 'ส่งซ่อม', created_at: new Date().toISOString() }
   ],
   logs: [
     { id: 1, equipment_id: 2, equipment_name: 'โปรเจคเตอร์ Epson', borrower_name: 'สมชาย ไอที', borrow_date: new Date().toISOString(), return_date: null, status: 'กำลังยืม' }
@@ -34,7 +34,8 @@ let memoryDb = {
     { id: 4, code: 'AV', name: 'โสตทัศนูปกรณ์', description: 'โปรเจคเตอร์ กล้อง เครื่องเสียง ไมโครโฟน และจอแสดงผลห้องประชุม', icon: '📽️' },
     { id: 5, code: 'FUR', name: 'เฟอร์นิเจอร์สำนักงาน', description: 'โต๊ะ เก้าอี้ ตู้เก็บเอกสาร ชั้นวางหนังสือ', icon: '🪑' },
     { id: 6, code: 'EL', name: 'อิเล็กทรอนิกส์', description: 'เครื่องใช้ไฟฟ้าและอุปกรณ์อิเล็กทรอนิกส์ทั่วไป', icon: '⚡' },
-    { id: 7, code: 'GEN', name: 'อื่นๆ', description: 'ครุภัณฑ์ทั่วไปอื่นๆ ที่ไม่อยู่ในหมวดหมู่หลัก', icon: '📦' }
+    { id: 7, code: 'GEN', name: 'อื่นๆ', description: 'ครุภัณฑ์ทั่วไปอื่นๆ ที่ไม่อยู่ในหมวดหมู่หลัก', icon: '📦' },
+    { id: 8, code: 'VEH', name: 'ยานพาหนะและขนส่ง', description: 'รถยนต์ รถตู้ รถจักรยานยนต์ และครุภัณฑ์ยานพาหนะส่วนกลาง', icon: '🚐' }
   ],
   departments: [
     { id: 1, name: 'สำนักทรัพยากรการเรียนรู้คุณหญิงหลง อรรถกระวีสุนทร', building: 'อาคารคุณหญิงหลงฯ', floor: 'ชั้น 1-7', description: 'หน่วยงานหลักและส่วนกลางของสำนักทรัพยากรการเรียนรู้ฯ' },
@@ -53,6 +54,7 @@ let memoryDb = {
   ],
   audits: [],
   disposals: [],
+  system_logs: [],
   fiscal_years: [
     { id: 1, year: '2568', note: 'ปีงบประมาณ พ.ศ. 2568' },
     { id: 2, year: '2569', note: 'ปีงบประมาณ พ.ศ. 2569' },
@@ -79,11 +81,9 @@ try {
     connectionTimeoutMillis: 3000
   });
 
-  pool.query('SELECT NOW()', async (err) => {
-    if (err) {
-      console.warn('⚠️ PostgreSQL connection failed, switching to in-memory mode:', err.message);
-      usePostgres = false;
-    } else {
+  const initPostgres = async (attempt = 1) => {
+    try {
+      await pool.query('SELECT NOW()');
       console.log('✅ PostgreSQL connected successfully to', process.env.DB_NAME || 'equipment_db');
       usePostgres = true;
       try {
@@ -118,6 +118,12 @@ try {
               [c.code, c.name, c.description, c.icon]
             );
           }
+        } else {
+          // ตรวจสอบให้มีหมวด VEH (ยานพาหนะและขนส่ง) สำหรับทะเบียนรถในระบบเสมอ
+          await pool.query(
+            'INSERT INTO categories (code, name, description, icon) VALUES ($1, $2, $3, $4) ON CONFLICT (code) DO NOTHING',
+            ['VEH', 'ยานพาหนะและขนส่ง', 'รถยนต์ รถตู้ รถจักรยานยนต์ และครุภัณฑ์ยานพาหนะส่วนกลาง', '🚐']
+          ).catch(() => {});
         }
         await pool.query(`
           CREATE TABLE IF NOT EXISTS departments (
@@ -232,28 +238,56 @@ try {
           }
         }
         await pool.query(`
-          CREATE TABLE IF NOT EXISTS delivery_trucks (
+          CREATE TABLE IF NOT EXISTS system_logs (
             id SERIAL PRIMARY KEY,
-            fiscal_year VARCHAR(20) NOT NULL,
-            license_plate VARCHAR(100) NOT NULL,
-            note TEXT DEFAULT '',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            UNIQUE (fiscal_year, license_plate)
+            category VARCHAR(50) NOT NULL DEFAULT 'asset',
+            action VARCHAR(100) NOT NULL,
+            actor_name VARCHAR(150) NOT NULL,
+            actor_username VARCHAR(100) DEFAULT '',
+            actor_role VARCHAR(50) DEFAULT '',
+            target_code VARCHAR(100) DEFAULT '',
+            target_name VARCHAR(255) DEFAULT '',
+            details TEXT DEFAULT '',
+            session_started_at TIMESTAMP WITH TIME ZONE,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
           )
         `);
-        // ซิงค์ทะเบียนรถที่มีอยู่แล้วในตาราง equipments เข้าสู่ delivery_trucks อัตโนมัติ
-        await pool.query(`
-          INSERT INTO delivery_trucks (fiscal_year, license_plate)
-          SELECT COALESCE(NULLIF(TRIM(fiscal_year), ''), '2570'), TRIM(license_plate)
-          FROM equipments
-          WHERE license_plate IS NOT NULL AND TRIM(license_plate) <> '' AND TRIM(license_plate) <> '-'
-          ON CONFLICT (fiscal_year, license_plate) DO NOTHING
-        `);
+        const sysLogCount = await pool.query('SELECT COUNT(*) FROM system_logs');
+        if (parseInt(sysLogCount.rows[0].count, 10) === 0) {
+          await pool.query(`
+            INSERT INTO system_logs (category, action, actor_name, target_code, target_name, details, created_at)
+            SELECT
+              CASE
+                WHEN l.action IN ('โอนย้ายครุภัณฑ์', 'ยืมครุภัณฑ์', 'คืนครุภัณฑ์') THEN 'transfer'
+                WHEN l.action IN ('แจ้งซ่อมครุภัณฑ์', 'ปิดงานซ่อมบำรุง', 'ตรวจนับครุภัณฑ์') THEN 'maintenance_audit'
+                WHEN l.action IN ('จำหน่ายครุภัณฑ์', 'อนุมัติจำหน่ายครุภัณฑ์') THEN 'disposal'
+                ELSE 'asset'
+              END,
+              COALESCE(l.action, 'แก้ไขข้อมูล'),
+              COALESCE(l.modified_by, 'ผู้ดูแลระบบ'),
+              COALESCE(e.code, CONCAT('#', l.equipment_id)),
+              COALESCE(e.name, 'ครุภัณฑ์ในระบบ'),
+              COALESCE(l.changes, ''),
+              COALESCE(l.modified_at, CURRENT_TIMESTAMP)
+            FROM equipment_edit_logs l
+            LEFT JOIN equipments e ON l.equipment_id = e.id
+            ORDER BY l.modified_at ASC
+          `);
+        }
       } catch (tableErr) {
-        console.warn('⚠️ Could not ensure transfer_logs table:', tableErr.message);
+        console.warn('⚠️ Could not ensure schema tables:', tableErr.message);
+      }
+    } catch (err) {
+      if (attempt < 10) {
+        console.warn(`⏳ PostgreSQL not ready (attempt ${attempt}/10), retrying in 2s:`, err.message);
+        setTimeout(() => initPostgres(attempt + 1), 2000);
+      } else {
+        console.warn('⚠️ PostgreSQL connection failed, switching to in-memory mode:', err.message);
+        usePostgres = false;
       }
     }
-  });
+  };
+  initPostgres();
 } catch (e) {
   console.warn('⚠️ PostgreSQL initialization error, using in-memory mode:', e.message);
   usePostgres = false;
@@ -285,28 +319,68 @@ app.get('/api/equipments', async (req, res) => {
   res.json(equipmentsWithCount);
 });
 
+// Helper: แปลงชื่อหมวดหมู่เป็นรหัสย่อ (Prefix) เช่น คอมพิวเตอร์ -> IT, ยานพาหนะ -> VEH
+function resolveCategoryPrefix(category, categoryRows = []) {
+  const raw = String(category || '').trim();
+  if (!raw) return 'IT';
+  const matched = (categoryRows || []).find(
+    c => (c.name && c.name.trim() === raw) || (c.code && c.code.trim().toUpperCase() === raw.toUpperCase())
+  );
+  if (matched && matched.code) return String(matched.code).trim().toUpperCase();
+
+  const low = raw.toLowerCase();
+  if (low.includes('แอร์') || low.includes('ปรับอากาศ')) return 'AIR';
+  if (low.includes('อิเล็ก') || low.includes('electronics')) return 'EL';
+  if (low.includes('สำนักงาน') || low.includes('office')) return 'OFF';
+  if (low.includes('โสต') || low.includes('audio')) return 'AV';
+  if (low.includes('เฟอร์นิเจอร์') || low.includes('furniture')) return 'FUR';
+  if (low.includes('ยานพาหนะ') || low.includes('vehicle') || low.includes('ขนส่ง')) return 'VEH';
+  if (low.includes('อื่น') || low.includes('general')) return 'GEN';
+  const alpha = raw.match(/[A-Za-z]+/);
+  return alpha ? alpha[0].toUpperCase() : 'IT';
+}
+
+// Helper: สร้างรหัสครุภัณฑ์รูปแบบ KYL-{PREFIX}-{001}-{YEAR} ที่ไม่ซ้ำ
+async function generateNextAssetCodePg(prefix, fiscalYear) {
+  const cleanPrefix = String(prefix || 'IT').trim().toUpperCase();
+  const cleanYear = String(fiscalYear || '2570').trim() || '2570';
+  let num = 1;
+  while (true) {
+    const candidate = `KYL-${cleanPrefix}-${String(num).padStart(3, '0')}-${cleanYear}`;
+    const check = await pool.query('SELECT id FROM equipments WHERE LOWER(code) = LOWER($1)', [candidate]);
+    if (check.rows.length === 0) return candidate;
+    num++;
+  }
+}
+
+function generateNextAssetCodeMem(prefix, fiscalYear) {
+  const cleanPrefix = String(prefix || 'IT').trim().toUpperCase();
+  const cleanYear = String(fiscalYear || '2570').trim() || '2570';
+  let num = 1;
+  while (true) {
+    const candidate = `KYL-${cleanPrefix}-${String(num).padStart(3, '0')}-${cleanYear}`;
+    const dup = memoryDb.equipments.some(e => (e.code || '').toLowerCase() === candidate.toLowerCase());
+    if (!dup) return candidate;
+    num++;
+  }
+}
+
 app.post('/api/equipments', async (req, res) => {
   const { name, category, brand, department, price, status, code, serial_no, location, details, fiscal_year, license_plate } = req.body;
-  let assetCode = code;
+  const cleanYear = String(fiscal_year || '2570').trim() || '2570';
+  let assetCode = code ? String(code).trim() : '';
 
   if (usePostgres) {
     try {
-      if (!assetCode) {
-        const countRes = await pool.query('SELECT COUNT(*) FROM equipments');
-        const nextNum = parseInt(countRes.rows[0].count, 10) + 1;
-        let prefix = 'IT';
-        if (category) {
-          if (category.toLowerCase().includes('แอร์') || category.toLowerCase().includes('ปรับอากาศ')) prefix = 'AIR';
-          else if (category.toLowerCase().includes('อิเล็ก') || category.toLowerCase().includes('electronics')) prefix = 'EL';
-          else if (category.toLowerCase().includes('สำนักงาน') || category.toLowerCase().includes('office')) prefix = 'OFF';
-          else if (category.toLowerCase().includes('โสต') || category.toLowerCase().includes('audio')) prefix = 'AV';
-          else if (category.toLowerCase().includes('เฟอร์นิเจอร์') || category.toLowerCase().includes('furniture')) prefix = 'FUR';
-          else {
-            const match = category.match(/[A-Za-z]+/);
-            prefix = match ? match[0].toUpperCase() : 'AST';
-          }
+      if (assetCode) {
+        const dup = await pool.query('SELECT id, name FROM equipments WHERE LOWER(code) = LOWER($1)', [assetCode]);
+        if (dup.rows.length > 0) {
+          return res.status(400).json({ error: `รหัสครุภัณฑ์ "${assetCode}" มีอยู่ในระบบแล้ว กรุณาใช้รหัสอื่น` });
         }
-        assetCode = `${prefix}s${String(nextNum).padStart(3, '0')}`;
+      } else {
+        const catRows = await pool.query('SELECT code, name FROM categories').then(r => r.rows).catch(() => memoryDb.categories);
+        const prefix = resolveCategoryPrefix(category, catRows);
+        assetCode = await generateNextAssetCodePg(prefix, cleanYear);
       }
 
       const result = await pool.query(
@@ -323,24 +397,27 @@ app.post('/api/equipments', async (req, res) => {
           serial_no || '',
           location || '',
           details || '',
-          fiscal_year || '2570',
+          cleanYear,
           license_plate || '',
           req.body.modified_by || req.headers['x-user-name'] || req.headers['x-user-role'] || 'ผู้ดูแลระบบ'
         ]
       );
 
       const creator = req.body.modified_by || req.headers['x-user-name'] || req.headers['x-user-role'] || 'ผู้ดูแลระบบ';
-      if (license_plate && String(license_plate).trim() !== '' && String(license_plate).trim() !== '-') {
-        await pool.query(
-          'INSERT INTO delivery_trucks (fiscal_year, license_plate) VALUES ($1, $2) ON CONFLICT (fiscal_year, license_plate) DO NOTHING',
-          [String(fiscal_year || '2570').trim(), String(license_plate).trim()]
-        ).catch(() => {});
-      }
       await pool.query(
         `INSERT INTO equipment_edit_logs (equipment_id, action, modified_by, modified_at, changes, details)
          VALUES ($1, 'รับเข้าครุภัณฑ์ / สร้างใหม่', $2, NOW(), 'สร้างรายการครุภัณฑ์ใหม่เข้าสู่ระบบ', $3)`,
         [result.rows[0].id, creator, JSON.stringify({ name, code: assetCode, category, price })]
       ).catch(e => console.error('Log creation error:', e.message));
+
+      await logSystemEvent(req, {
+        category: 'asset',
+        action: 'รับเข้าครุภัณฑ์ / สร้างใหม่',
+        actorName: creator,
+        targetCode: assetCode,
+        targetName: name,
+        details: `หมวดหมู่: ${category || '-'} • ราคา ${(parseFloat(price) || 0).toLocaleString('th-TH')} บาท`
+      });
 
       return res.json(result.rows[0]);
     } catch (err) {
@@ -349,10 +426,20 @@ app.post('/api/equipments', async (req, res) => {
     }
   }
 
+  if (assetCode) {
+    const dup = memoryDb.equipments.find(e => (e.code || '').toLowerCase() === assetCode.toLowerCase());
+    if (dup) {
+      return res.status(400).json({ error: `รหัสครุภัณฑ์ "${assetCode}" มีอยู่ในระบบแล้ว กรุณาใช้รหัสอื่น` });
+    }
+  } else {
+    const prefix = resolveCategoryPrefix(category, memoryDb.categories);
+    assetCode = generateNextAssetCodeMem(prefix, cleanYear);
+  }
+
   const newId = memoryDb.equipments.length > 0 ? Math.max(...memoryDb.equipments.map(e => e.id)) + 1 : 1;
   const newEq = {
     id: newId,
-    code: assetCode || `ITs${String(newId).padStart(3, '0')}`,
+    code: assetCode,
     name,
     category,
     brand: brand || '',
@@ -362,7 +449,7 @@ app.post('/api/equipments', async (req, res) => {
     serial_no: serial_no || '',
     location: location || '',
     details: details || '',
-    fiscal_year: fiscal_year || '2570',
+    fiscal_year: cleanYear,
     license_plate: license_plate || '',
     created_at: new Date().toISOString()
   };
@@ -382,8 +469,7 @@ app.post('/api/equipments/import', async (req, res) => {
 
   if (usePostgres) {
     try {
-      const countRes = await pool.query('SELECT COUNT(*) FROM equipments');
-      let seq = parseInt(countRes.rows[0].count, 10) || 0;
+      const catRows = await pool.query('SELECT code, name FROM categories').then(r => r.rows).catch(() => memoryDb.categories);
 
       for (const item of items) {
         const name = String(item.name || '').trim();
@@ -391,21 +477,13 @@ app.post('/api/equipments/import', async (req, res) => {
           skipped++;
           continue;
         }
-        seq++;
         const category = String(item.category || 'คอมพิวเตอร์และอุปกรณ์').trim();
+        const fy = String(item.fiscal_year || '2570').trim() || '2570';
         let assetCode = String(item.code || '').trim();
         if (!assetCode) {
-          let prefix = 'IT';
-          const catLow = category.toLowerCase();
-          if (catLow.includes('แอร์') || catLow.includes('ปรับอากาศ')) prefix = 'AIR';
-          else if (catLow.includes('อิเล็ก') || catLow.includes('electronics')) prefix = 'EL';
-          else if (catLow.includes('สำนักงาน') || catLow.includes('office')) prefix = 'OFF';
-          else if (catLow.includes('โสต') || catLow.includes('audio')) prefix = 'AV';
-          else if (catLow.includes('เฟอร์นิเจอร์') || catLow.includes('furniture')) prefix = 'FUR';
-          assetCode = `${prefix}s${String(seq).padStart(3, '0')}`;
+          const prefix = resolveCategoryPrefix(category, catRows);
+          assetCode = await generateNextAssetCodePg(prefix, fy);
         }
-
-        const fy = String(item.fiscal_year || '2570').trim() || '2570';
         await pool.query(
           'INSERT INTO fiscal_years (year, note) VALUES ($1, $2) ON CONFLICT (year) DO NOTHING',
           [fy, `ปีงบประมาณ พ.ศ. ${fy}`]
@@ -473,6 +551,13 @@ app.post('/api/equipments/import', async (req, res) => {
         );
         imported++;
       }
+      await logSystemEvent(req, {
+        category: 'asset',
+        action: 'นำเข้าข้อมูลครุภัณฑ์',
+        targetCode: `${imported} รายการ`,
+        targetName: 'นำเข้าจากไฟล์ Excel/CSV',
+        details: `นำเข้าสำเร็จ ${imported} รายการ (ข้าม ${skipped} รายการ)`
+      });
       return res.json({ message: `นำเข้าข้อมูลสำเร็จ ${imported} รายการ`, imported, skipped });
     } catch (err) {
       console.error('PG bulk import error:', err.message);
@@ -488,12 +573,16 @@ app.post('/api/equipments/import', async (req, res) => {
       continue;
     }
     const newId = memoryDb.equipments.length > 0 ? Math.max(...memoryDb.equipments.map(e => e.id)) + 1 : 1;
+    const cat = item.category || 'คอมพิวเตอร์และอุปกรณ์';
+    const fy = String(item.fiscal_year || '2570').trim() || '2570';
+    const prefix = resolveCategoryPrefix(cat, memoryDb.categories);
     memoryDb.equipments.push({
       id: newId,
       ...item,
-      code: item.code || `ITs${String(newId).padStart(3, '0')}`,
+      code: item.code || generateNextAssetCodeMem(prefix, fy),
       name,
-      category: item.category || 'คอมพิวเตอร์และอุปกรณ์',
+      category: cat,
+      fiscal_year: fy,
       price: parseFloat(String(item.price ?? 0).replace(/,/g, '')) || 0,
       status: item.status || 'พร้อมใช้งาน',
       created_at: new Date().toISOString()
@@ -518,6 +607,14 @@ app.put('/api/equipments/:id', async (req, res) => {
 
   if (usePostgres) {
     try {
+      if (code) {
+        const cleanCode = String(code).trim();
+        const dup = await pool.query('SELECT id, name FROM equipments WHERE LOWER(code) = LOWER($1) AND id != $2', [cleanCode, id]);
+        if (dup.rows.length > 0) {
+          return res.status(400).json({ error: `รหัสครุภัณฑ์ "${cleanCode}" มีอยู่ในระบบแล้ว กรุณาใช้รหัสอื่น` });
+        }
+      }
+
       // ดึงข้อมูลเดิมเพื่อตรวจสอบความเปลี่ยนแปลง (Audit Trail)
       const prevRes = await pool.query('SELECT * FROM equipments WHERE id = $1', [id]);
       const prev = prevRes.rows[0];
@@ -600,21 +697,31 @@ app.put('/api/equipments/:id', async (req, res) => {
       );
 
       // บันทึกลง Audit Trail table
-      if (license_plate && String(license_plate).trim() !== '' && String(license_plate).trim() !== '-') {
-        await pool.query(
-          'INSERT INTO delivery_trucks (fiscal_year, license_plate) VALUES ($1, $2) ON CONFLICT (fiscal_year, license_plate) DO NOTHING',
-          [String(fiscal_year || oldEq.fiscal_year || '2570').trim(), String(license_plate).trim()]
-        ).catch(() => {});
-      }
       await pool.query(
         `INSERT INTO equipment_edit_logs (equipment_id, action, modified_by, modified_at, changes, details)
          VALUES ($1, 'แก้ไขข้อมูล', $2, NOW(), $3, $4)`,
         [id, modifier, changeText, JSON.stringify(req.body)]
       ).catch(e => console.error('Log audit error:', e.message));
 
+      await logSystemEvent(req, {
+        category: 'asset',
+        action: 'แก้ไขข้อมูลครุภัณฑ์',
+        actorName: modifier,
+        targetCode: code || prevEq.code || `#${id}`,
+        targetName: name || prevEq.name || 'ครุภัณฑ์ในระบบ',
+        details: changeText
+      });
+
       return res.json({ message: 'อัปเดตข้อมูลเรียบร้อย', changes: changeText, modified_by: modifier });
     } catch (err) {
       console.error('PG update error:', err.message);
+    }
+  }
+  if (code) {
+    const cleanCode = String(code).trim();
+    const dup = memoryDb.equipments.find(e => (e.code || '').toLowerCase() === cleanCode.toLowerCase() && e.id != id);
+    if (dup) {
+      return res.status(400).json({ error: `รหัสครุภัณฑ์ "${cleanCode}" มีอยู่ในระบบแล้ว กรุณาใช้รหัสอื่น` });
     }
   }
   const eq = memoryDb.equipments.find(e => e.id == id);
@@ -662,6 +769,137 @@ app.get('/api/equipment-logs', async (req, res) => {
   res.json([]);
 });
 
+// Helper สำหรับบันทึกระบบรวม (System Activity & Login Session Logs)
+const decodeHeaderValue = (val) => {
+  if (!val) return '';
+  try {
+    return decodeURIComponent(String(val));
+  } catch {
+    return String(val);
+  }
+};
+
+const getActorContext = (req, explicitName = '') => {
+  const headerName = decodeHeaderValue(req?.headers?.['x-user-name']);
+  const headerUsername = decodeHeaderValue(req?.headers?.['x-user-username']);
+  const headerRole = decodeHeaderValue(req?.headers?.['x-user-role']);
+  const headerSession = decodeHeaderValue(req?.headers?.['x-session-start']);
+  return {
+    actorName: explicitName || headerName || headerUsername || headerRole || 'ผู้ดูแลระบบ',
+    actorUsername: headerUsername || '',
+    actorRole: headerRole || '',
+    sessionStartedAt: headerSession || null
+  };
+};
+
+const formatDurationThai = (startIso, endDate = new Date()) => {
+  if (!startIso) return '';
+  const start = new Date(startIso);
+  if (Number.isNaN(start.getTime())) return '';
+  const diffSec = Math.max(0, Math.floor((endDate.getTime() - start.getTime()) / 1000));
+  const mins = Math.floor(diffSec / 60);
+  const hours = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  if (hours > 0) return `${hours} ชม. ${remMins} นาที`;
+  if (mins > 0) return `${mins} นาที`;
+  return `${diffSec} วินาที`;
+};
+
+const logSystemEvent = async (req, {
+  category = 'asset',
+  action = 'ดำเนินการ',
+  actorName = '',
+  actorUsername = '',
+  actorRole = '',
+  targetCode = '',
+  targetName = '',
+  details = '',
+  sessionStartedAt = null
+}) => {
+  const actor = req ? getActorContext(req, actorName) : {
+    actorName: actorName || 'ผู้ดูแลระบบ',
+    actorUsername,
+    actorRole,
+    sessionStartedAt
+  };
+  const finalActorName = actorName || actor.actorName || 'ผู้ดูแลระบบ';
+  const finalUsername = actorUsername || actor.actorUsername || '';
+  const finalRole = actorRole || actor.actorRole || '';
+  const rawSession = sessionStartedAt || actor.sessionStartedAt || null;
+  let parsedSession = null;
+  if (rawSession) {
+    const d = new Date(rawSession);
+    if (!Number.isNaN(d.getTime())) parsedSession = d;
+  }
+
+  if (usePostgres) {
+    try {
+      await pool.query(
+        `INSERT INTO system_logs (category, action, actor_name, actor_username, actor_role, target_code, target_name, details, session_started_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [
+          category,
+          action,
+          finalActorName,
+          finalUsername,
+          finalRole,
+          String(targetCode || ''),
+          String(targetName || ''),
+          String(details || ''),
+          parsedSession
+        ]
+      );
+      return;
+    } catch (err) {
+      console.error('Log system event error:', err.message);
+    }
+  }
+  if (!Array.isArray(memoryDb.system_logs)) memoryDb.system_logs = [];
+  memoryDb.system_logs.unshift({
+    id: memoryDb.system_logs.length + 1,
+    category,
+    action,
+    actor_name: finalActorName,
+    actor_username: finalUsername,
+    actor_role: finalRole,
+    target_code: String(targetCode || ''),
+    target_name: String(targetName || ''),
+    details: String(details || ''),
+    session_started_at: parsedSession ? parsedSession.toISOString() : null,
+    created_at: new Date().toISOString()
+  });
+};
+
+// ดึงบันทึกระบบทั้งหมด (รองรับช่วงวันเริ่มต้น-สิ้นสุด)
+app.get('/api/system-logs', async (req, res) => {
+  const { startDate, endDate } = req.query;
+  if (usePostgres) {
+    try {
+      let query = 'SELECT * FROM system_logs';
+      const params = [];
+      const conditions = [];
+      if (startDate) {
+        params.push(startDate);
+        conditions.push(`created_at >= ($${params.length}::date - INTERVAL '1 day')`);
+      }
+      if (endDate) {
+        params.push(endDate);
+        conditions.push(`created_at < ($${params.length}::date + INTERVAL '2 days')`);
+      }
+      if (conditions.length > 0) {
+        query += ' WHERE ' + conditions.join(' AND ');
+      }
+      query += ' ORDER BY created_at DESC, id DESC LIMIT 2000';
+      const result = await pool.query(query, params);
+      return res.json(result.rows);
+    } catch (err) {
+      console.error('PG query system logs error:', err.message);
+      return res.status(500).json({ error: 'Failed to fetch system logs' });
+    }
+  }
+  res.json(memoryDb.system_logs || []);
+});
+
 app.delete('/api/equipments/:id', async (req, res) => {
   const role = req.headers['x-user-role'];
   if (role && role !== 'admin') {
@@ -670,7 +908,16 @@ app.delete('/api/equipments/:id', async (req, res) => {
   const { id } = req.params;
   if (usePostgres) {
     try {
+      const targetRes = await pool.query('SELECT code, name FROM equipments WHERE id = $1', [id]);
+      const targetEq = targetRes.rows[0] || {};
       await pool.query('DELETE FROM equipments WHERE id = $1', [id]);
+      await logSystemEvent(req, {
+        category: 'asset',
+        action: 'ลบครุภัณฑ์',
+        targetCode: targetEq.code || `#${id}`,
+        targetName: targetEq.name || 'ครุภัณฑ์ในระบบ',
+        details: `ลบรายการครุภัณฑ์ออกจากฐานข้อมูล`
+      });
       return res.json({ message: 'ลบข้อมูลเรียบร้อย' });
     } catch (err) {
       console.error('PG delete error:', err.message);
@@ -687,7 +934,10 @@ app.get('/api/logs', async (req, res) => {
   if (usePostgres) {
     try {
       const result = await pool.query(`
-        SELECT borrow_logs.*, equipments.name AS equipment_name 
+        SELECT borrow_logs.*, 
+               equipments.name AS equipment_name,
+               equipments.code AS equipment_code,
+               equipments.department AS equipment_department
         FROM borrow_logs 
         JOIN equipments ON borrow_logs.equipment_id = equipments.id 
         ORDER BY borrow_logs.id DESC
@@ -697,7 +947,16 @@ app.get('/api/logs', async (req, res) => {
       console.error('PG logs error:', err.message);
     }
   }
-  res.json(memoryDb.logs);
+  const mappedLogs = (memoryDb.logs || []).map(l => {
+    const eq = (memoryDb.equipments || []).find(e => e.id == l.equipment_id);
+    return {
+      ...l,
+      equipment_name: eq ? eq.name : l.equipment_name,
+      equipment_code: eq ? eq.code : (l.equipment_code || ''),
+      equipment_department: eq ? eq.department : ''
+    };
+  });
+  res.json(mappedLogs);
 });
 
 app.post('/api/borrow', async (req, res) => {
@@ -717,6 +976,15 @@ app.post('/api/borrow', async (req, res) => {
          VALUES ($1, 'ยืมครุภัณฑ์', $2, CURRENT_TIMESTAMP, $3)`,
         [equipment_id, modified_by || 'ผู้ดูแลระบบ', JSON.stringify([{ field: 'ผู้ยืม', oldValue: '-', newValue: borrower_name }])]
       );
+      const eqInfo = (await pool.query('SELECT code, name FROM equipments WHERE id = $1', [equipment_id])).rows[0] || {};
+      await logSystemEvent(req, {
+        category: 'transfer',
+        action: 'ยืมครุภัณฑ์',
+        actorName: modified_by || '',
+        targetCode: eqInfo.code || `#${equipment_id}`,
+        targetName: eqInfo.name || 'ครุภัณฑ์ในระบบ',
+        details: `ผู้ยืม: ${borrower_name || '-'}`
+      });
       return res.json({ message: 'ทำรายการยืมสำเร็จ' });
     } catch (err) {
       console.error('PG borrow error:', err.message);
@@ -755,6 +1023,15 @@ app.put('/api/return/:log_id', async (req, res) => {
          VALUES ($1, 'คืนครุภัณฑ์', $2, CURRENT_TIMESTAMP, $3)`,
         [equipment_id, modified_by || 'ผู้ดูแลระบบ', JSON.stringify([{ field: 'สถานะ', oldValue: 'กำลังถูกยืม', newValue: 'พร้อมใช้งาน' }])]
       );
+      const eqInfo = (await pool.query('SELECT code, name FROM equipments WHERE id = $1', [equipment_id])).rows[0] || {};
+      await logSystemEvent(req, {
+        category: 'transfer',
+        action: 'คืนครุภัณฑ์',
+        actorName: modified_by || '',
+        targetCode: eqInfo.code || `#${equipment_id}`,
+        targetName: eqInfo.name || 'ครุภัณฑ์ในระบบ',
+        details: 'รับคืนครุภัณฑ์เข้าคลังเรียบร้อย'
+      });
       return res.json({ message: 'คืนครุภัณฑ์สำเร็จ' });
     } catch (err) {
       console.error('PG return error:', err.message);
@@ -818,6 +1095,14 @@ app.post('/api/transfers', async (req, res) => {
           { field: 'สถานที่', oldValue: from_location, newValue: finalLoc }
         ])]
       );
+      await logSystemEvent(req, {
+        category: 'transfer',
+        action: 'โอนย้ายครุภัณฑ์',
+        actorName: transferred_by || '',
+        targetCode: eq.code || `#${equipment_id}`,
+        targetName: eq.name || 'ครุภัณฑ์ในระบบ',
+        details: `${from_department} (${from_location}) → ${finalDept} (${finalLoc})${note ? ' • ' + note : ''}`
+      });
       return res.json({ message: 'โอนย้ายครุภัณฑ์สำเร็จ' });
     } catch (err) {
       console.error('PG create transfer error:', err.message);
@@ -878,6 +1163,13 @@ app.post('/api/categories', async (req, res) => {
         'INSERT INTO categories (code, name, description, icon) VALUES ($1, $2, $3, $4) RETURNING *',
         [cleanCode, cleanName, description || '', icon || '📦']
       );
+      await logSystemEvent(req, {
+        category: 'asset',
+        action: 'เพิ่มหมวดหมู่ครุภัณฑ์',
+        targetCode: cleanCode,
+        targetName: cleanName,
+        details: description || 'เพิ่มหมวดหมู่ใหม่'
+      });
       return res.json(result.rows[0]);
     } catch (err) {
       console.error('PG create category error:', err.message);
@@ -909,6 +1201,13 @@ app.put('/api/categories/:id', async (req, res) => {
       if (oldName && oldName !== cleanName) {
         await pool.query('UPDATE equipments SET category = $1 WHERE category = $2', [cleanName, oldName]);
       }
+      await logSystemEvent(req, {
+        category: 'asset',
+        action: 'แก้ไขหมวดหมู่ครุภัณฑ์',
+        targetCode: cleanCode,
+        targetName: cleanName,
+        details: oldName && oldName !== cleanName ? `เปลี่ยนชื่อจาก "${oldName}" เป็น "${cleanName}"` : 'อัปเดตข้อมูลหมวดหมู่'
+      });
       return res.json(result.rows[0]);
     } catch (err) {
       console.error('PG update category error:', err.message);
@@ -932,7 +1231,16 @@ app.delete('/api/categories/:id', async (req, res) => {
   const { id } = req.params;
   if (usePostgres) {
     try {
+      const catRes = await pool.query('SELECT code, name FROM categories WHERE id = $1', [id]);
+      const cat = catRes.rows[0] || {};
       await pool.query('DELETE FROM categories WHERE id = $1', [id]);
+      await logSystemEvent(req, {
+        category: 'asset',
+        action: 'ลบหมวดหมู่ครุภัณฑ์',
+        targetCode: cat.code || `#${id}`,
+        targetName: cat.name || 'หมวดหมู่',
+        details: 'ลบหมวดหมู่ครุภัณฑ์ออกจากระบบ'
+      });
       return res.json({ message: 'ลบหมวดหมู่เรียบร้อย' });
     } catch (err) {
       console.error('PG delete category error:', err.message);
@@ -961,13 +1269,21 @@ app.get('/api/departments', async (req, res) => {
 app.post('/api/departments', async (req, res) => {
   const { name, building, floor, description } = req.body;
   const cleanName = String(name || '').trim();
-  if (!cleanName) return res.status(400).json({ error: 'กรุณาระบุชื่อหน่วยงาน' });
+  if (!cleanName || cleanName.length < 2 || /^\d+$/.test(cleanName)) {
+    return res.status(400).json({ error: 'กรุณาระบุชื่อหน่วยงานให้ถูกต้อง (ต้องไม่เป็นตัวเลขอย่างเดียว และยาวอย่างน้อย 2 ตัวอักษร)' });
+  }
   if (usePostgres) {
     try {
       const result = await pool.query(
         'INSERT INTO departments (name, building, floor, description) VALUES ($1, $2, $3, $4) RETURNING *',
         [cleanName, building || '', floor || '', description || '']
       );
+      await logSystemEvent(req, {
+        category: 'asset',
+        action: 'เพิ่มหน่วยงาน',
+        targetName: cleanName,
+        details: [building, floor].filter(Boolean).join(' • ') || 'เพิ่มหน่วยงานใหม่'
+      });
       return res.json(result.rows[0]);
     } catch (err) {
       return res.status(400).json({ error: 'ชื่อหน่วยงานนี้มีอยู่แล้ว หรือเกิดข้อผิดพลาด' });
@@ -988,6 +1304,9 @@ app.put('/api/departments/:id', async (req, res) => {
   const { id } = req.params;
   const { name, building, floor, description, oldName } = req.body;
   const cleanName = String(name || '').trim();
+  if (!cleanName || cleanName.length < 2 || /^\d+$/.test(cleanName)) {
+    return res.status(400).json({ error: 'กรุณาระบุชื่อหน่วยงานให้ถูกต้อง (ต้องไม่เป็นตัวเลขอย่างเดียว และยาวอย่างน้อย 2 ตัวอักษร)' });
+  }
   if (usePostgres) {
     try {
       const result = await pool.query(
@@ -998,6 +1317,12 @@ app.put('/api/departments/:id', async (req, res) => {
         await pool.query('UPDATE equipments SET department = $1 WHERE department = $2', [cleanName, oldName]);
         await pool.query('UPDATE locations SET department = $1 WHERE department = $2', [cleanName, oldName]);
       }
+      await logSystemEvent(req, {
+        category: 'asset',
+        action: 'แก้ไขหน่วยงาน',
+        targetName: cleanName,
+        details: oldName && oldName !== cleanName ? `เปลี่ยนชื่อจาก "${oldName}" เป็น "${cleanName}"` : 'อัปเดตข้อมูลหน่วยงาน'
+      });
       return res.json(result.rows[0]);
     } catch (err) {
       return res.status(400).json({ error: err.message });
@@ -1033,6 +1358,12 @@ app.delete('/api/departments/:id', async (req, res) => {
         }
       }
       await pool.query('DELETE FROM departments WHERE id = $1', [id]);
+      await logSystemEvent(req, {
+        category: 'asset',
+        action: 'ลบหน่วยงาน',
+        targetName: dept?.name || `#${id}`,
+        details: 'ลบหน่วยงานออกจากระบบ'
+      });
       return res.json({ message: 'ลบหน่วยงานเรียบร้อย' });
     } catch (err) {
       return res.status(500).json({ error: err.message });
@@ -1073,6 +1404,12 @@ app.post('/api/locations', async (req, res) => {
         'INSERT INTO locations (name, building, floor, department, note) VALUES ($1, $2, $3, $4, $5) RETURNING *',
         [cleanName, building || '', floor || '', department || '', note || '']
       );
+      await logSystemEvent(req, {
+        category: 'asset',
+        action: 'เพิ่มสถานที่ติดตั้ง',
+        targetName: cleanName,
+        details: [department, building, floor].filter(Boolean).join(' • ') || 'เพิ่มสถานที่ใหม่'
+      });
       return res.json(result.rows[0]);
     } catch (err) {
       return res.status(400).json({ error: err.message });
@@ -1103,6 +1440,12 @@ app.put('/api/locations/:id', async (req, res) => {
       if (oldName && oldName !== cleanName) {
         await pool.query('UPDATE equipments SET location = $1 WHERE location = $2', [cleanName, oldName]);
       }
+      await logSystemEvent(req, {
+        category: 'asset',
+        action: 'แก้ไขสถานที่ติดตั้ง',
+        targetName: cleanName,
+        details: oldName && oldName !== cleanName ? `เปลี่ยนชื่อจาก "${oldName}" เป็น "${cleanName}"` : 'อัปเดตข้อมูลสถานที่'
+      });
       return res.json(result.rows[0]);
     } catch (err) {
       return res.status(400).json({ error: err.message });
@@ -1138,6 +1481,12 @@ app.delete('/api/locations/:id', async (req, res) => {
         }
       }
       await pool.query('DELETE FROM locations WHERE id = $1', [id]);
+      await logSystemEvent(req, {
+        category: 'asset',
+        action: 'ลบสถานที่ติดตั้ง',
+        targetName: loc?.name || `#${id}`,
+        details: 'ลบสถานที่ออกจากระบบ'
+      });
       return res.json({ message: 'ลบสถานที่เรียบร้อย' });
     } catch (err) {
       return res.status(500).json({ error: err.message });
@@ -1200,6 +1549,15 @@ app.post('/api/audits', async (req, res) => {
          VALUES ($1, 'ตรวจนับครุภัณฑ์', $2, NOW(), $3)`,
         [equipment_id, auditor || 'ผู้ดูแลระบบ', `ผลตรวจนับ (${fiscal_year || '2569'}): ${audit_status || 'พบปกติ'}`]
       ).catch(() => {});
+      const eqInfo = (await pool.query('SELECT code, name FROM equipments WHERE id = $1', [equipment_id])).rows[0] || {};
+      await logSystemEvent(req, {
+        category: 'maintenance_audit',
+        action: 'ตรวจนับครุภัณฑ์',
+        actorName: auditor || '',
+        targetCode: eqInfo.code || `#${equipment_id}`,
+        targetName: eqInfo.name || 'ครุภัณฑ์ในระบบ',
+        details: `ปีงบ ${fiscal_year || '2569'} • ผล: ${audit_status || 'พบปกติ'}${found_location ? ' • พบที่: ' + found_location : ''}`
+      });
       return res.json(result.rows[0]);
     } catch (err) {
       console.error('PG create audit error:', err.message);
@@ -1270,6 +1628,15 @@ app.post('/api/disposals', async (req, res) => {
          VALUES ($1, 'จำหน่ายครุภัณฑ์', $2, NOW(), $3)`,
         [equipment_id, committee || 'ผู้ดูแลระบบ', `สถานะ: ${statusVal} (${disposal_method || 'ขายทอดตลาด'})`]
       ).catch(() => {});
+      const eqInfo = (await pool.query('SELECT code, name FROM equipments WHERE id = $1', [equipment_id])).rows[0] || {};
+      await logSystemEvent(req, {
+        category: 'disposal',
+        action: 'จำหน่ายครุภัณฑ์',
+        actorName: committee || '',
+        targetCode: eqInfo.code || `#${equipment_id}`,
+        targetName: eqInfo.name || 'ครุภัณฑ์ในระบบ',
+        details: `สถานะ: ${statusVal} • วิธี: ${disposal_method || 'ขายทอดตลาด'}${doc_no ? ' • เลขที่เอกสาร ' + doc_no : ''}`
+      });
       return res.json(result.rows[0]);
     } catch (err) {
       console.error('PG create disposal error:', err.message);
@@ -1306,6 +1673,14 @@ app.put('/api/disposals/:id/approve', async (req, res) => {
       const disp = dispRes.rows[0];
       if (disp) {
         await pool.query("UPDATE equipments SET status = 'จำหน่ายแล้ว' WHERE id = $1", [disp.equipment_id]);
+        const eqInfo = (await pool.query('SELECT code, name FROM equipments WHERE id = $1', [disp.equipment_id])).rows[0] || {};
+        await logSystemEvent(req, {
+          category: 'disposal',
+          action: 'อนุมัติจำหน่ายครุภัณฑ์',
+          targetCode: eqInfo.code || `#${disp.equipment_id}`,
+          targetName: eqInfo.name || 'ครุภัณฑ์ในระบบ',
+          details: `อนุมัติจำหน่ายแล้ว • เอกสาร ${disp.doc_no || '-'} • วิธี: ${disp.disposal_method || '-'}`
+        });
       }
       return res.json(disp || { message: 'อนุมัติจำหน่ายเรียบร้อย' });
     } catch (err) {
@@ -1471,6 +1846,16 @@ app.post('/api/maintenance', async (req, res) => {
         [equipment_id, reporter, `ส่งแจ้งซ่อม: "${issue_detail}"`]
       ).catch(e => console.error('Log maintenance audit error:', e.message));
 
+      const eqInfo = (await pool.query('SELECT code, name FROM equipments WHERE id = $1', [equipment_id])).rows[0] || {};
+      await logSystemEvent(req, {
+        category: 'maintenance_audit',
+        action: 'แจ้งซ่อมครุภัณฑ์',
+        actorName: reporter,
+        targetCode: eqInfo.code || `#${equipment_id}`,
+        targetName: eqInfo.name || 'ครุภัณฑ์ในระบบ',
+        details: `อาการ: ${issue_detail || '-'}`
+      });
+
       return res.json({ message: 'บันทึกการแจ้งซ่อมสำเร็จ' });
     } catch (err) {
       console.error('PG maintenance insert error:', err.message);
@@ -1496,7 +1881,7 @@ app.post('/api/maintenance', async (req, res) => {
 app.put('/api/maintenance/resolve/:id', async (req, res) => {
   const { id } = req.params;
   const { equipment_id, cost, resolved_by } = req.body;
-  const resolver = resolved_by || req.headers['x-user-name'] || req.headers['x-user-role'] || 'ช่างซ่อมบำรุง';
+  const resolver = resolved_by || req.headers['x-user-name'] || req.headers['x-user-role'] || 'เจ้าหน้าที่ผู้ปิดงาน';
   if (usePostgres) {
     try {
       await pool.query(
@@ -1513,6 +1898,16 @@ app.put('/api/maintenance/resolve/:id', async (req, res) => {
          VALUES ($1, 'ปิดงานซ่อมบำรุง', $2, NOW(), $3)`,
         [equipment_id, resolver, `ซ่อมเสร็จสิ้น (ค่าใช้จ่าย: ฿${(parseFloat(cost) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท)`]
       ).catch(e => console.error('Log resolve audit error:', e.message));
+
+      const eqInfo = (await pool.query('SELECT code, name FROM equipments WHERE id = $1', [equipment_id])).rows[0] || {};
+      await logSystemEvent(req, {
+        category: 'maintenance_audit',
+        action: 'ปิดงานซ่อมบำรุง',
+        actorName: resolver,
+        targetCode: eqInfo.code || `#${equipment_id}`,
+        targetName: eqInfo.name || 'ครุภัณฑ์ในระบบ',
+        details: `ซ่อมเสร็จสิ้น • ค่าใช้จ่าย ฿${(parseFloat(cost) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท`
+      });
 
       return res.json({ message: 'ปิดงานซ่อมเรียบร้อย' });
     } catch (err) {
@@ -1615,14 +2010,63 @@ app.post('/api/login', async (req, res) => {
     return res.status(401).json({ error: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
   }
 
+  const sessionStartedAt = new Date().toISOString();
+  const roleLabelMap = {
+    admin: 'ผู้ดูแลระบบ',
+    staff: 'เจ้าหน้าที่พัสดุ',
+    committee: 'คณะกรรมการตรวจสอบ',
+    viewer: 'ผู้ใช้งานทั่วไป'
+  };
+  await logSystemEvent(req, {
+    category: 'auth',
+    action: 'เข้าสู่ระบบ',
+    actorName: foundUser.full_name || foundUser.username,
+    actorUsername: foundUser.username,
+    actorRole: foundUser.role,
+    targetCode: foundUser.username,
+    targetName: foundUser.full_name || foundUser.username,
+    details: `เริ่มช่วงเวลาล็อกอิน • สิทธิ์: ${roleLabelMap[foundUser.role] || foundUser.role}${foundUser.department ? ' • ' + foundUser.department : ''}`,
+    sessionStartedAt
+  });
+
   const token = jwt.sign({ id: foundUser.id, username: foundUser.username, role: foundUser.role }, JWT_SECRET, { expiresIn: '7d' });
   res.json({
     success: true,
     token,
     username: foundUser.username,
     role: foundUser.role,
-    user: foundUser
+    session_started_at: sessionStartedAt,
+    user: { ...foundUser, session_started_at: sessionStartedAt }
   });
+});
+
+app.post('/api/logout', async (req, res) => {
+  const { username, full_name, role, session_started_at } = req.body || {};
+  const ctx = getActorContext(req, full_name || username || '');
+  const finalUsername = username || ctx.actorUsername || '';
+  const finalName = full_name || ctx.actorName || finalUsername || 'ผู้ใช้งาน';
+  const finalRole = role || ctx.actorRole || '';
+  const startIso = session_started_at || ctx.sessionStartedAt || null;
+  const now = new Date();
+  const durationText = formatDurationThai(startIso, now);
+  const formatTime = (d) => new Date(d).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
+  const rangeText = startIso
+    ? `ช่วงเวลาล็อกอิน ${formatTime(startIso)} - ${formatTime(now)} น.${durationText ? ` (ใช้งาน ${durationText})` : ''}`
+    : 'ออกจากระบบเรียบร้อย';
+
+  await logSystemEvent(req, {
+    category: 'auth',
+    action: 'ออกจากระบบ',
+    actorName: finalName,
+    actorUsername: finalUsername,
+    actorRole: finalRole,
+    targetCode: finalUsername || finalName,
+    targetName: finalName,
+    details: rangeText,
+    sessionStartedAt: startIso
+  });
+
+  res.json({ success: true });
 });
 
 // ==========================================
@@ -1672,6 +2116,13 @@ app.post('/api/users', async (req, res) => {
         'INSERT INTO users (username, password, role, department, full_name) VALUES ($1, $2, $3, $4, $5) RETURNING id, username, role, department, full_name, created_at',
         [username, hashedPassword, userRole, dept, fullName]
       );
+      await logSystemEvent(req, {
+        category: 'auth',
+        action: 'เพิ่มผู้ใช้งาน',
+        targetCode: username,
+        targetName: fullName || username,
+        details: `สร้างบัญชีผู้ใช้ใหม่ • สิทธิ์: ${userRole} • ${dept}`
+      });
       return res.json(result.rows[0]);
     } catch (err) {
       console.error('PG create user error:', err.message);
@@ -1741,6 +2192,13 @@ app.put('/api/users/:id', async (req, res) => {
           [username, role, department, full_name, id]
         );
       }
+      await logSystemEvent(req, {
+        category: 'auth',
+        action: 'แก้ไขผู้ใช้งาน',
+        targetCode: username || `#${id}`,
+        targetName: full_name || username || `ผู้ใช้ #${id}`,
+        details: `อัปเดตข้อมูลบัญชีผู้ใช้${role ? ` • สิทธิ์: ${role}` : ''}${department ? ` • ${department}` : ''}`
+      });
       return res.json({ message: 'แก้ไขข้อมูลผู้ใช้และสิทธิ์เรียบร้อย' });
     } catch (err) {
       console.error('PG update user error:', err.message);
@@ -1776,12 +2234,20 @@ app.delete('/api/users/:id', async (req, res) => {
   if (usePostgres) {
     try {
       const admins = await pool.query("SELECT id FROM users WHERE role = 'admin'");
-      const userToDelete = await pool.query('SELECT role FROM users WHERE id = $1', [id]);
+      const userToDelete = await pool.query('SELECT username, full_name, role FROM users WHERE id = $1', [id]);
       if (userToDelete.rows.length > 0 && userToDelete.rows[0].role === 'admin' && admins.rows.length <= 1) {
         return res.status(400).json({ error: 'ไม่สามารถลบผู้ดูแลระบบคนสุดท้ายได้' });
       }
 
+      const deletedUser = userToDelete.rows[0] || {};
       await pool.query('DELETE FROM users WHERE id = $1', [id]);
+      await logSystemEvent(req, {
+        category: 'auth',
+        action: 'ลบผู้ใช้งาน',
+        targetCode: deletedUser.username || `#${id}`,
+        targetName: deletedUser.full_name || deletedUser.username || `ผู้ใช้ #${id}`,
+        details: `ลบบัญชีผู้ใช้งานออกจากระบบ`
+      });
       return res.json({ message: 'ลบผู้ใช้งานเรียบร้อย' });
     } catch (err) {
       console.error('PG delete user error:', err.message);
