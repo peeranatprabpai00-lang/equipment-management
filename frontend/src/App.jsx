@@ -1299,9 +1299,9 @@ function Management({ equipments, categoriesData = [], departmentsData = [], fet
 
       {/* Data Table ตามแบบ Image 1 */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="overflow-auto max-h-[68vh]">
           <table className="min-w-full divide-y divide-slate-100 text-xs">
-            <thead className="bg-slate-50 text-slate-400 uppercase font-semibold">
+            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-400 uppercase font-semibold shadow-[inset_0_-1px_0_#e2e8f0]">
               <tr>
                 <th className="px-4 py-3.5 text-center w-10">
                   <input 
@@ -2335,9 +2335,9 @@ function ReceivePage({ equipments, categories = [], departmentsData = [], locati
 
       {/* Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="overflow-auto max-h-[62vh]">
           <table className="min-w-full divide-y divide-slate-200 text-xs">
-            <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
+            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 uppercase font-bold text-[11px] tracking-wider shadow-[inset_0_-1px_0_#e2e8f0]">
               <tr>
                 <th className="px-2.5 py-2.5 text-center w-10">ลำดับ</th>
                 <th className="px-3 py-2.5 text-left whitespace-nowrap">รหัส / S/N</th>
@@ -2933,9 +2933,9 @@ function TransferPage({ equipments, logs = [], departmentsData = [], locationsDa
       {/* TAB 1: โอนย้ายหน่วยงาน / สถานที่ + ยืม/คืนด่วน */}
       {activeTab === 'transfer' && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[64vh]">
             <table className="min-w-full divide-y divide-slate-200 text-xs">
-              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 uppercase font-bold text-[11px] tracking-wider shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>
                   <th className="px-4 py-3 text-center w-12">ลำดับ</th>
                   <th className="px-4 py-3 text-left w-28">รหัสครุภัณฑ์</th>
@@ -3033,9 +3033,9 @@ function TransferPage({ equipments, logs = [], departmentsData = [], locationsDa
             <div className="font-bold text-slate-800 text-xs">ประวัติและรายการยืม-คืนครุภัณฑ์ทั้งหมด</div>
             <span className="text-xs text-slate-500 tabular-nums">{logs.length} รายการ</span>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[64vh]">
             <table className="min-w-full divide-y divide-slate-200 text-xs">
-              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 uppercase font-bold text-[11px] tracking-wider shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>
                   <th className="px-4 py-3 text-center w-12">ลำดับ</th>
                   <th className="px-4 py-3 text-left">ครุภัณฑ์</th>
@@ -3102,9 +3102,9 @@ function TransferPage({ equipments, logs = [], departmentsData = [], locationsDa
             <div className="font-bold text-slate-800 text-xs">ประวัติการโอนย้ายครุภัณฑ์</div>
             <span className="text-xs text-slate-500 tabular-nums">{transfers.length} รายการ</span>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[64vh]">
             <table className="min-w-full divide-y divide-slate-200 text-xs">
-              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 uppercase font-bold text-[11px] tracking-wider shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>
                   <th className="px-4 py-3 text-center w-12">ลำดับ</th>
                   <th className="px-4 py-3 text-left w-28">รหัส</th>
@@ -3595,9 +3595,9 @@ function CategoriesPage({ equipments = [], categories = [], fetchAllData, curren
 
       {/* Category Comparison Table */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="overflow-auto max-h-[62vh]">
           <table className="min-w-full divide-y divide-slate-200 text-xs">
-            <thead className="bg-slate-50/90 text-slate-500 font-bold uppercase tracking-wider text-[11px]">
+            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 font-bold uppercase tracking-wider text-[11px] shadow-[inset_0_-1px_0_#e2e8f0]">
               <tr>
                 <th className="px-4 py-3 text-left w-32">รหัส (Prefix)</th>
                 <th className="px-4 py-3 text-left">หมวดหมู่ครุภัณฑ์</th>
@@ -3793,9 +3793,9 @@ function CategoriesPage({ equipments = [], categories = [], fetchAllData, curren
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[55vh]">
             <table className="min-w-full divide-y divide-slate-100 text-xs">
-              <thead className="bg-slate-50 text-slate-500 font-semibold">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 font-semibold shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>
                   <th className="px-4 py-2.5 text-center w-12">ลำดับ</th>
                   <th className="px-4 py-2.5 text-left">รหัสครุภัณฑ์</th>
@@ -4271,9 +4271,9 @@ function DepartmentsPage({ equipments = [], departmentsData = [], locationsData 
       {/* TAB 1: ตารางเปรียบเทียบหน่วยงาน */}
       {activeTab === 'departments' && (
         <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[62vh]">
             <table className="min-w-full divide-y divide-slate-200 text-xs">
-              <thead className="bg-slate-50/90 text-slate-500 font-bold uppercase tracking-wider text-[11px]">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 font-bold uppercase tracking-wider text-[11px] shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>
                   <th className="px-3 py-2.5 text-left min-w-[200px]">หน่วยงาน / แผนก</th>
                   <th className="px-3 py-2.5 text-left whitespace-nowrap">อาคาร / ชั้น</th>
@@ -4388,9 +4388,9 @@ function DepartmentsPage({ equipments = [], departmentsData = [], locationsData 
       {/* TAB 2: ตารางสถานที่ติดตั้ง */}
       {activeTab === 'locations' && (
         <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[62vh]">
             <table className="min-w-full divide-y divide-slate-200 text-xs">
-              <thead className="bg-slate-50/90 text-slate-500 font-bold uppercase tracking-wider text-[11px]">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 font-bold uppercase tracking-wider text-[11px] shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>
                   <th className="px-4 py-3 text-left">สถานที่ติดตั้ง / ห้อง</th>
                   <th className="px-4 py-3 text-left w-44">อาคาร / ชั้น</th>
@@ -4512,9 +4512,9 @@ function DepartmentsPage({ equipments = [], departmentsData = [], locationsData 
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[55vh]">
             <table className="min-w-full divide-y divide-slate-200 text-xs">
-              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 uppercase font-bold text-[11px] tracking-wider shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>
                   <th className="px-4 py-3 text-center w-12">ลำดับ</th>
                   <th className="px-4 py-3 text-left w-28">รหัสครุภัณฑ์</th>
@@ -4963,9 +4963,9 @@ function AuditPage({ equipments = [], audits = [], fetchAllData, currentUser }) 
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[64vh]">
             <table className="min-w-full divide-y divide-slate-200 text-xs">
-              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 uppercase font-bold text-[11px] tracking-wider shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>
                   <th className="px-4 py-3 text-center w-12">ลำดับ</th>
                   <th className="px-4 py-3 text-left w-28">รหัสครุภัณฑ์</th>
@@ -5060,9 +5060,9 @@ function AuditPage({ equipments = [], audits = [], fetchAllData, currentUser }) 
 
       {activeTab === 'history' && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[64vh]">
             <table className="min-w-full divide-y divide-slate-200 text-xs">
-              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 uppercase font-bold text-[11px] tracking-wider shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>
                   <th className="px-4 py-3 text-center w-12">ลำดับ</th>
                   <th className="px-4 py-3 text-left w-20">ปีงบ</th>
@@ -5383,9 +5383,9 @@ function DisposalPage({ equipments = [], disposals = [], fetchAllData, currentUs
       {/* TAB 1: รายการเสนอจำหน่าย */}
       {activeTab === 'records' && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[64vh]">
             <table className="min-w-full divide-y divide-slate-200 text-xs">
-              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 uppercase font-bold text-[11px] tracking-wider shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>
                   <th className="px-3 py-2.5 text-center w-10 whitespace-nowrap">ลำดับ</th>
                   <th className="px-3 py-2.5 text-left whitespace-nowrap">รหัสครุภัณฑ์</th>
@@ -5463,9 +5463,9 @@ function DisposalPage({ equipments = [], disposals = [], fetchAllData, currentUs
             <span className="font-semibold tabular-nums">{filteredCandidates.length} รายการ</span>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[62vh]">
             <table className="min-w-full divide-y divide-slate-200 text-xs">
-              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 uppercase font-bold text-[11px] tracking-wider shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>
                   <th className="px-4 py-3 text-center w-12">ลำดับ</th>
                   <th className="px-4 py-3 text-left w-28">รหัส</th>
@@ -6099,9 +6099,9 @@ function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], fetchAllDa
                 </div>
 
                 {/* ตารางสรุปรายละเอียดการจัดซื้อภายในปีงบประมาณนั้นๆ */}
-                <div className="overflow-x-auto">
+                <div className="overflow-auto max-h-[55vh]">
                   <table className="min-w-full divide-y divide-slate-100 text-xs">
-                    <thead className="bg-slate-50 text-slate-500 uppercase font-semibold">
+                    <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 uppercase font-semibold shadow-[inset_0_-1px_0_#e2e8f0]">
                       <tr>
                         <th className="px-4 py-3 text-center w-16">ลำดับ</th>
                         <th className="px-4 py-3 text-left">รหัสครุภัณฑ์</th>
@@ -6192,9 +6192,9 @@ function PurchaseDetailsPage({ equipments = [], fiscalYearsData = [], fetchAllDa
 
         {/* VIEW 2: Full 39-Column Table */}
         {viewMode === 'full39' && (
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[68vh]">
             <table className="min-w-max divide-y divide-slate-200 text-[11px]">
-              <thead className="bg-slate-100 text-slate-700 font-bold">
+              <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700 font-bold shadow-[inset_0_-1px_0_#cbd5e1]">
                 <tr>
                   <th className="px-3 py-2.5 border-r border-slate-200">ลำดับ</th>
                   <th className="px-3 py-2.5 border-r border-slate-200">รหัสครุภัณฑ์</th>
@@ -6804,9 +6804,9 @@ function RepairsPage({ equipments = [], repairs = [], fetchAllData, currentUser 
       {/* TAB 1: รายการแจ้งซ่อมและประวัติ */}
       {activeTab === 'records' && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[64vh]">
             <table className="min-w-full divide-y divide-slate-200 text-xs">
-              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 uppercase font-bold text-[11px] tracking-wider shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>
                   <th className="px-3 py-2.5 text-center w-10 whitespace-nowrap">ลำดับ</th>
                   <th className="px-3 py-2.5 text-left whitespace-nowrap">รหัสครุภัณฑ์</th>
@@ -6893,9 +6893,9 @@ function RepairsPage({ equipments = [], repairs = [], fetchAllData, currentUser 
             <span className="font-semibold tabular-nums">{filteredCandidates.length} รายการ</span>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-auto max-h-[62vh]">
             <table className="min-w-full divide-y divide-slate-200 text-xs">
-              <thead className="bg-slate-50/90 text-slate-500 uppercase font-bold text-[11px] tracking-wider">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 uppercase font-bold text-[11px] tracking-wider shadow-[inset_0_-1px_0_#e2e8f0]">
                 <tr>
                   <th className="px-4 py-3 text-center w-12">ลำดับ</th>
                   <th className="px-4 py-3 text-left w-28">รหัส</th>
@@ -8214,10 +8214,11 @@ function UserManagement({ currentUser, equipments = [] }) {
             </select>
           </div>
 
-          <table className="min-w-full divide-y divide-slate-100 text-xs">
-            <thead className="bg-slate-50 text-slate-500 font-semibold">
-              <tr>
-                <th className="px-6 py-3 text-left">ผู้ใช้งาน</th>
+          <div className="overflow-auto max-h-[62vh]">
+            <table className="min-w-full divide-y divide-slate-100 text-xs">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 font-semibold shadow-[inset_0_-1px_0_#e2e8f0]">
+                <tr>
+                  <th className="px-6 py-3 text-left">ผู้ใช้งาน</th>
                 <th className="px-6 py-3 text-left">ชื่อ-นามสกุล</th>
                 <th className="px-6 py-3 text-left">หน่วยงาน / แผนก</th>
                 <th className="px-6 py-3 text-left">สิทธิ์การเข้าถึง (ROLE)</th>
@@ -8246,6 +8247,7 @@ function UserManagement({ currentUser, equipments = [] }) {
               })}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
@@ -8550,9 +8552,9 @@ function UserManagement({ currentUser, equipments = [] }) {
                         <span className="text-xs font-bold text-[#002D62]">{groupHeading}</span>
                         <span className="text-[11px] font-semibold text-slate-500 tabular-nums">{group.items.length} รายการ</span>
                       </div>
-                      <div className="overflow-x-auto">
+                      <div className="overflow-auto max-h-[55vh]">
                         <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-50/60 border-b border-slate-200 text-slate-500 font-bold uppercase text-[11px]">
+                          <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase text-[11px] shadow-[inset_0_-1px_0_#e2e8f0]">
                             <tr>
                               <th className="px-5 py-2.5 whitespace-nowrap w-28">เวลา</th>
                               <th className="px-5 py-2.5 whitespace-nowrap w-44">การกระทำ</th>
@@ -8989,7 +8991,7 @@ function BatchPrintModal({ equipments, defaultSize = "standard", onClose }) {
 // =========================================================================
 // 8b. MODAL นำเข้าครุภัณฑ์จากไฟล์ Excel / CSV (IMPORT ASSETS MODAL)
 // =========================================================================
-function ImportAssetsModal({ onClose, onImportSuccess }) {
+function ImportAssetsModal({ onClose, onImportSuccess, equipments = [], categoriesData = [], departmentsData = [], locationsData = [], fiscalYearsData = [] }) {
   const [fileName, setFileName] = useState('');
   const [parsedItems, setParsedItems] = useState([]);
   const [errorMsg, setErrorMsg] = useState('');
@@ -9143,26 +9145,108 @@ function ImportAssetsModal({ onClose, onImportSuccess }) {
   };
 
   const handleDownloadTemplate = () => {
+    const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+    const fyOptions = (fiscalYearsData || []).map(f => String(f.year || '').trim()).filter(Boolean);
+    const activeFy = fyOptions.includes('2570') ? '2570' : (fyOptions[0] || String(new Date().getFullYear() + 543));
+
+    const deptNames = (departmentsData || []).map(d => d.name).filter(Boolean);
+    const dept1 = deptNames[0] || 'สำนักทรัพยากรการเรียนรู้คุณหญิงหลง อรรถกระวีสุนทร';
+    const dept2 = deptNames[1] || dept1;
+    const dept3 = deptNames[2] || dept2;
+
+    const locNames = (locationsData || []).map(l => l.name).filter(Boolean);
+    const loc1 = locNames.find(n => n.includes('คอมพิวเตอร์')) || locNames[0] || 'ห้องปฏิบัติการคอมพิวเตอร์ ชั้น 5';
+    const loc2 = locNames.find(n => n.includes('ประชุม')) || locNames[1] || loc1;
+    const loc3 = locNames.find(n => n.includes('สำนักงาน')) || locNames[2] || loc1;
+
+    const getNextSampleCode = (prefix) => {
+      const pattern = new RegExp(`^KYL-${prefix}-(\\d+)-${activeFy}$`, 'i');
+      let maxSeq = 0;
+      (equipments || []).forEach(eq => {
+        const m = String(eq.code || '').trim().match(pattern);
+        if (m) {
+          const n = parseInt(m[1], 10);
+          if (n > maxSeq) maxSeq = n;
+        }
+      });
+      return `KYL-${prefix}-${String(maxSeq + 1).padStart(3, '0')}-${activeFy}`;
+    };
+
+    const nextYearPlus = (yearsToAdd) => {
+      const d = new Date();
+      d.setFullYear(d.getFullYear() + yearsToAdd);
+      return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+    };
+
+    const headers = [
+      'ลำดับ', 'รหัสครุภัณฑ์', 'ชื่อครุภัณฑ์', 'ประเภทครุภัณฑ์', 'รายละเอียดครุภัณฑ์', 'ยี่ห้อ', 'SERIAL_NO',
+      'หมายเลขป้ายทะเบียนรถ', 'ราคาต่อหน่วย', 'ค่าขนส่ง', 'ค่าติดตั้ง', 'ค่าใช้จ่ายอื่น',
+      'สถานที่ใช้งาน', 'รหัสส่วนงาน', 'ชื่อส่วนงาน', 'ปีงบประมาณ',
+      'รหัสแหล่งเงิน', 'แหล่งเงิน', 'เลขที่ใบเบิก', 'วันที่ใบเบิกครุภัณฑ์',
+      'เลขที่เอกสารขออนุมัติซื้อ', 'วันที่เอกสารขออนุมัติซื้อ', 'วิธีการจัดซื้อ', 'ซื้อจาก',
+      'เลขที่เอกสารเบิกจ่าย', 'เลขที่สัญญา', 'วันเริ่มสัญญา', 'วันสิ้นสุดสัญญา', 'วันที่ตรวจรับ',
+      'อายุการใช้งาน', 'มูลค่าคงเหลือ', 'ระยะเวลาประกัน', 'วันสิ้นสุดประกัน',
+      'สถานะ', 'วันที่ตัดจำหน่าย', 'เลขที่เอกสารตัดจำหน่าย', 'หมายเหตุการตัดจำหน่าย', 'หมายเหตุ'
+    ];
+
     const sampleRows = [
+      headers,
       [
-        'ลำดับ', 'รหัสครุภัณฑ์', 'ชื่อครุภัณฑ์', 'ประเภทครุภัณฑ์', 'รายละเอียดครุภัณฑ์', 'ยี่ห้อ', 'SERIAL_NO',
-        'หมายเลขป้ายทะเบียนรถ', 'ราคาต่อหน่วย', 'สถานที่ใช้งาน', 'ชื่อส่วนงาน', 'ปีงบประมาณ',
-        'วิธีการจัดซื้อ', 'ซื้อจาก', 'เลขที่สัญญา'
+        1, getNextSampleCode('IT'), 'เครื่องคอมพิวเตอร์ตั้งโต๊ะ All-in-One', 'คอมพิวเตอร์และอุปกรณ์', 'Core i7 RAM 16GB SSD 512GB', 'HP', 'SN-HP257001',
+        '', 28900, 0, 0, 0,
+        loc1, 'LRC-01', dept1, activeFy,
+        `BG-${activeFy.slice(-2)}`, 'เงินงบประมาณแผ่นดิน', `บ.${activeFy.slice(-2)}/001`, todayIso,
+        `อซ.${activeFy.slice(-2)}/001`, todayIso, 'เฉพาะเจาะจง', 'บริษัท ไอทีโซลูชั่น จำกัด',
+        `บจ.${activeFy.slice(-2)}/001`, `สญ.${activeFy.slice(-2)}/001`, todayIso, nextYearPlus(1), todayIso,
+        '5 ปี', 1, '3 ปี', nextYearPlus(3),
+        'พร้อมใช้งาน', '', '', '', ''
       ],
       [
-        1, 'ITs010', 'เครื่องคอมพิวเตอร์ตั้งโต๊ะ All-in-One', 'คอมพิวเตอร์และอุปกรณ์', 'Core i7 RAM 16GB SSD 512GB', 'HP', 'SN-HP257001',
-        'กก2564', 28900, 'ห้องบริการคอมพิวเตอร์ ชั้น 2', 'สำนักทรัพยากรการเรียนรู้คุณหญิงหลง อรรถกระวีสุนทร', '2570',
-        'เฉพาะเจาะจง', 'บริษัท ไอทีโซลูชั่น จำกัด', 'สญ.70/001'
+        2, getNextSampleCode('AV'), 'เครื่องฉายภาพโปรเจคเตอร์ 4000 Lumens', 'โสตทัศนูปกรณ์', 'ความละเอียด Full HD รองรับ HDMI', 'Epson', 'SN-EP257002',
+        '', 34500, 0, 0, 0,
+        loc2, 'LRC-01', dept2, activeFy,
+        `BG-${activeFy.slice(-2)}`, 'เงินรายได้ส่วนงาน', `บ.${activeFy.slice(-2)}/002`, todayIso,
+        `อซ.${activeFy.slice(-2)}/002`, todayIso, 'เฉพาะเจาะจง', 'หจก. โสตทัศน์ภาคใต้',
+        `บจ.${activeFy.slice(-2)}/002`, `สญ.${activeFy.slice(-2)}/002`, todayIso, nextYearPlus(1), todayIso,
+        '5 ปี', 1, '2 ปี', nextYearPlus(2),
+        'พร้อมใช้งาน', '', '', '', ''
       ],
       [
-        2, 'AVs011', 'เครื่องฉายภาพโปรเจคเตอร์ 4000 Lumens', 'โสตทัศนูปกรณ์', 'ความละเอียด Full HD', 'Epson', 'SN-EP257002',
-        'กก2565', 34500, 'ห้องประชุม 1 ชั้น 3', 'ฝ่ายบริการสารสนเทศ', '2570',
-        'เฉพาะเจาะจง', 'หจก. โสตทัศน์ภาคใต้', 'สญ.70/002'
+        3, getNextSampleCode('VEH'), 'รถยนต์นั่งส่วนกลาง', 'ยานพาหนะและขนส่ง', 'รถตู้โดยสาร 11 ที่นั่ง เครื่องยนต์ดีเซล', 'Toyota', 'MR0BA3CD001234567',
+        '1ขข 1234 สงขลา', 1250000, 0, 0, 0,
+        loc3, 'LRC-01', dept3, activeFy,
+        `BG-${activeFy.slice(-2)}`, 'เงินงบประมาณแผ่นดิน', `บ.${activeFy.slice(-2)}/003`, todayIso,
+        `อซ.${activeFy.slice(-2)}/003`, todayIso, 'ประกวดราคาอิเล็กทรอนิกส์ (e-bidding)', 'บริษัท โตโยต้าสงขลา จำกัด',
+        `บจ.${activeFy.slice(-2)}/003`, `สญ.${activeFy.slice(-2)}/003`, todayIso, nextYearPlus(1), todayIso,
+        '8 ปี', 1, '3 ปี', nextYearPlus(3),
+        'พร้อมใช้งาน', '', '', '', 'ระบุป้ายทะเบียนรถเฉพาะหมวดยานพาหนะและขนส่ง'
       ]
     ];
+
     const ws = XLSX.utils.aoa_to_sheet(sampleRows);
+    ws['!cols'] = headers.map((h) => ({ wch: Math.max(String(h).length + 6, 16) }));
+
+    // แท็บอ้างอิงข้อมูลปัจจุบันในระบบ (หมวดหมู่ / หน่วยงาน / สถานที่ / ปีงบประมาณ)
+    const refRows = [
+      ['รหัสหมวดหมู่', 'ประเภทครุภัณฑ์ที่มีในระบบ', 'หน่วยงานรับผิดชอบที่มีในระบบ', 'สถานที่ใช้งานที่มีในระบบ', 'ปีงบประมาณที่มีในระบบ']
+    ];
+    const cats = (categoriesData || []).length > 0 ? categoriesData : [{ code: 'IT', name: 'คอมพิวเตอร์และอุปกรณ์' }];
+    const maxLen = Math.max(cats.length, deptNames.length, locNames.length, fyOptions.length);
+    for (let i = 0; i < maxLen; i++) {
+      refRows.push([
+        cats[i]?.code || '',
+        cats[i]?.name || '',
+        deptNames[i] || '',
+        locNames[i] || '',
+        fyOptions[i] || ''
+      ]);
+    }
+    const wsRef = XLSX.utils.aoa_to_sheet(refRows);
+    wsRef['!cols'] = [{ wch: 16 }, { wch: 28 }, { wch: 48 }, { wch: 36 }, { wch: 22 }];
+
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'ทะเบียนครุภัณฑ์');
+    XLSX.utils.book_append_sheet(wb, wsRef, 'ข้อมูลอ้างอิงปัจจุบัน');
     XLSX.writeFile(wb, 'ตัวอย่างไฟล์นำเข้าครุภัณฑ์_ม.อ.xlsx');
   };
 
@@ -9530,7 +9614,15 @@ function App() {
 
           {/* Import Excel / CSV Modal */}
           {isImportModalOpen && (
-            <ImportAssetsModal onClose={() => setIsImportModalOpen(false)} onImportSuccess={fetchAllData} />
+            <ImportAssetsModal
+              onClose={() => setIsImportModalOpen(false)}
+              onImportSuccess={fetchAllData}
+              equipments={equipments}
+              categoriesData={categories}
+              departmentsData={departmentsData}
+              locationsData={locationsData}
+              fiscalYearsData={fiscalYearsData}
+            />
           )}
 
           {/* Confirmation Modal */}
