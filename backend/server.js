@@ -2,13 +2,21 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const { Pool } = require('pg');
+require('dotenv').config({ path: path.join(__dirname, '.env') });
 require('dotenv').config();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
+const requiredEnvVars = ['DB_USER', 'DB_HOST', 'DB_NAME', 'DB_PASSWORD', 'JWT_SECRET'];
+const missingEnvVars = requiredEnvVars.filter((key) => !process.env[key]);
+if (missingEnvVars.length > 0) {
+  console.error(`❌ กรุณากำหนดค่าตัวแปรในไฟล์ .env ให้ครบถ้วน: ${missingEnvVars.join(', ')}`);
+  process.exit(1);
+}
+
 const app = express();
 const PORT = process.env.PORT || 5000;
-const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_asset_key_2026';
+const JWT_SECRET = process.env.JWT_SECRET;
 
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
@@ -61,10 +69,7 @@ let memoryDb = {
     { id: 3, year: '2570', note: 'ปีงบประมาณ พ.ศ. 2570' },
     { id: 4, year: '2571', note: 'ปีงบประมาณ พ.ศ. 2571' }
   ],
-  users: [
-    { id: 1, username: 'admin', role: 'admin', department: 'สำนักงานส่วนกลาง', full_name: 'ผู้ดูแลระบบหลัก', passwordHash: bcrypt.hashSync('123456', 10), created_at: new Date().toISOString() },
-    { id: 2, username: 'staff01', role: 'staff', department: 'ฝ่ายเทคโนโลยีสารสนเทศ', full_name: 'สมชาย เจ้าหน้าที่', passwordHash: bcrypt.hashSync('123456', 10), created_at: new Date().toISOString() }
-  ]
+  users: []
 };
 
 // PostgreSQL Connection Pool
@@ -73,10 +78,10 @@ let usePostgres = false;
 
 try {
   pool = new Pool({
-    user: process.env.DB_USER || 'postgres',
-    host: process.env.DB_HOST || 'localhost',
-    database: process.env.DB_NAME || 'equipment_db',
-    password: process.env.DB_PASSWORD || 'peeranat00',
+    user: process.env.DB_USER,
+    host: process.env.DB_HOST,
+    database: process.env.DB_NAME,
+    password: process.env.DB_PASSWORD,
     port: parseInt(process.env.DB_PORT, 10) || 5432,
     connectionTimeoutMillis: 3000
   });
@@ -2068,7 +2073,7 @@ app.post('/api/login', async (req, res) => {
     }
   }
 
-  if (!foundUser) {
+  if (!usePostgres && !foundUser) {
     const memUser = memoryDb.users.find(u => u.username === username);
     if (memUser) {
       const isMatch = await bcrypt.compare(password, memUser.passwordHash);
@@ -2082,17 +2087,6 @@ app.post('/api/login', async (req, res) => {
         };
       }
     }
-  }
-
-  // Fallback demo login (e.g. admin / 123456 or any credentials for testing convenience)
-  if (!foundUser && (username === 'admin' || password === '123456' || username === 'peeranat')) {
-    foundUser = { 
-      id: 99, 
-      username: username || 'admin', 
-      role: 'admin',
-      department: 'สำนักงานส่วนกลาง',
-      full_name: 'ผู้ดูแลระบบ (Admin)'
-    };
   }
 
   if (!foundUser) {

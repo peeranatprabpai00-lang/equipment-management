@@ -321,8 +321,8 @@ export function AssetTag({
 // 1. หน้าเข้าสู่ระบบ (LOGIN PAGE) - โทนสถาบัน ม.อ. ตามภาพ Image 2
 // =========================================================================
 function LoginPage({ onLoginSuccess, equipmentsCount = 1248 }) {
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('123456');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState('');
@@ -394,7 +394,7 @@ function LoginPage({ onLoginSuccess, equipmentsCount = 1248 }) {
               required 
               value={username} 
               onChange={e => setUsername(e.target.value)}
-              placeholder="name@psu.ac.th หรือ admin"
+              placeholder="กรอกชื่อผู้ใช้งาน"
               className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#005691] focus:border-[#005691] outline-none transition"
             />
           </div>
