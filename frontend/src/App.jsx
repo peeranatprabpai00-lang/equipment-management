@@ -190,9 +190,10 @@ export function getAssetDepartment(eq) {
 // --- Component แสดง Barcode (Code 128) ---
 export function Barcode({ 
   value, 
-  width = 1.35, 
-  height = 42, 
-  fontSize = 11, 
+  width = 1.1, 
+  height = 28, 
+  fontSize = 8.5, 
+  margin = 2,
   displayValue = true,
   className = "" 
 }) {
@@ -208,24 +209,31 @@ export function Barcode({
           displayValue,
           font: "monospace",
           fontSize,
-          textMargin: 3,
-          margin: 4,
+          textMargin: 2,
+          margin,
           background: "#ffffff",
           lineColor: "#071d36",
         });
+        const svg = barcodeRef.current;
+        const w = parseFloat(svg.getAttribute('width'));
+        const h = parseFloat(svg.getAttribute('height'));
+        if (w && h) {
+          svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+          svg.removeAttribute('width');
+          svg.removeAttribute('height');
+        }
       } catch (err) {
         console.error("Barcode rendering error:", err);
       }
     }
-  }, [value, width, height, fontSize, displayValue]);
+  }, [value, width, height, fontSize, margin, displayValue]);
 
-  return <svg ref={barcodeRef} className={`mx-auto max-w-full ${className}`} />;
+  return <svg ref={barcodeRef} className={`mx-auto w-full max-w-full h-auto ${className}`} />;
 }
 
-// --- Component ป้ายทะเบียนครุภัณฑ์ ม.อ. (PSU Asset Tag) ---
+// --- Component ป้ายทะเบียนครุภัณฑ์ (ขนาด 5.4 x 4.3 ซม.) ---
 export function AssetTag({ 
   equipment, 
-  orgName = "มหาวิทยาลัยสงขลานครินทร์ (PSU)", 
   size = "standard", 
   showQr = true, 
   showBarcode = true,
@@ -234,16 +242,20 @@ export function AssetTag({
   if (!equipment) return null;
   const assetCode = getAssetCode(equipment);
   const isCompact = size === "compact";
+  const tagWidth = isCompact ? '48mm' : '54mm';
+  const tagHeight = isCompact ? '38mm' : '43mm';
 
   return (
     <div 
       id={id}
-      className={`asset-tag-card bg-white text-gray-900 border-2 border-[#002D62] rounded-lg text-center shadow-sm relative mx-auto select-none w-full ${
-        isCompact 
-          ? 'max-w-[88mm] p-2 text-xs' 
-          : 'max-w-[96mm] p-2.5 text-sm'
-      }`}
+      className="asset-tag-card bg-white text-gray-900 border-[1.5px] border-[#002D62] rounded-md text-center shadow-2xs relative mx-auto select-none flex flex-col justify-between overflow-hidden"
       style={{
+        width: tagWidth,
+        minWidth: tagWidth,
+        maxWidth: tagWidth,
+        height: tagHeight,
+        minHeight: tagHeight,
+        padding: isCompact ? '1.5mm' : '2mm',
         boxSizing: 'border-box',
         pageBreakInside: 'avoid',
         breakInside: 'avoid',
@@ -251,57 +263,55 @@ export function AssetTag({
         WebkitColumnBreakInside: 'avoid'
       }}
     >
-      {/* Header ป้ายครุภัณฑ์ */}
-      <div className={`border-b-2 border-[#002D62] ${isCompact ? 'pb-1 mb-1' : 'pb-1.5 mb-1.5'}`}>
-        <div className="flex items-center justify-between text-[10px] font-bold tracking-wider text-slate-800">
-          <span className="flex items-center gap-1 overflow-hidden">
-            <img src="/psu-logo.png" alt="PSU" className={`${isCompact ? 'h-4' : 'h-4.5'} w-auto object-contain inline shrink-0`} />
-            <span className="truncate max-w-[125px]">{orgName}</span>
-          </span>
-          <span className={`font-mono text-[#002D62] font-extrabold shrink-0 ml-1 ${assetCode.length > 10 ? 'text-[9px]' : ''}`}>{assetCode}</span>
+      {/* Header: เน้นรหัสครุภัณฑ์ (จัดกลาง) และชื่อครุภัณฑ์ (จัดกลาง) */}
+      <div className="border-b border-[#002D62]/80 pb-1 text-center shrink-0">
+        <div
+          className={`font-mono font-extrabold text-[#002D62] tracking-tight leading-tight truncate text-center ${
+            isCompact ? 'text-[9.5px]' : 'text-[10.5px]'
+          }`}
+          title={assetCode}
+        >
+          {assetCode}
         </div>
-        <h4 className={`font-extrabold text-[#002D62] leading-tight truncate mt-0.5 ${isCompact ? 'text-xs' : 'text-sm'}`} title={equipment.name}>
+        <h4
+          className={`font-bold text-slate-900 leading-tight truncate text-center mt-0.5 ${
+            isCompact ? 'text-[8.5px]' : 'text-[9.5px]'
+          }`}
+          title={equipment.name}
+        >
           {equipment.name}
         </h4>
-        <div className="flex justify-between items-center text-[10px] text-gray-600 mt-0.5">
-          <span>หมวด: <strong className="text-gray-900">{equipment.category || '-'}</strong></span>
-          <span className="text-[9px] text-slate-500 font-mono">#{equipment.id}</span>
-        </div>
       </div>
 
-      {/* Body: QR Code & Barcode */}
-      <div className={`grid ${showQr && showBarcode ? 'grid-cols-2' : 'grid-cols-1'} gap-1.5 items-center my-1 p-1 bg-slate-50 rounded border border-gray-200`}>
+      {/* Body: QR Code & Barcode ขนาดกะทัดรัด */}
+      <div
+        className={`grid ${
+          showQr && showBarcode ? 'grid-cols-[50px_1fr]' : 'grid-cols-1'
+        } gap-1 items-center flex-1 min-h-0 pt-1`}
+      >
         {showQr && (
-          <div className="flex flex-col items-center justify-center p-0.5 bg-white rounded border border-gray-200">
+          <div className="flex items-center justify-center p-0.5 bg-white rounded border border-slate-200 h-full">
             <QRCodeCanvas 
               id={`qr-canvas-${equipment.id}`}
               value={getAssetQRValue(equipment)} 
-              size={isCompact ? 68 : 82} 
+              size={isCompact ? 36 : 42} 
               level="H"
               marginSize={1}
             />
-            <span className="text-[8px] text-slate-600 mt-0.5 font-semibold">สแกนตรวจสอบ</span>
           </div>
         )}
 
         {showBarcode && (
-          <div className="flex flex-col items-center justify-center p-0.5 bg-white rounded border border-gray-200 overflow-hidden">
+          <div className="flex items-center justify-center px-1 py-0.5 bg-white rounded border border-slate-200 overflow-hidden h-full min-w-0">
             <Barcode 
               value={assetCode} 
-              width={assetCode.length > 10 ? (isCompact ? 0.85 : 0.95) : (isCompact ? 1.0 : 1.15)} 
-              height={isCompact ? 26 : 34} 
-              fontSize={assetCode.length > 10 ? (isCompact ? 7.5 : 8.5) : (isCompact ? 8.5 : 9.5)} 
+              width={isCompact ? 0.75 : 0.85} 
+              height={isCompact ? 20 : 24} 
+              fontSize={isCompact ? 7 : 8}
+              margin={1}
             />
-            <span className="text-[8px] text-slate-600 mt-0.5 font-semibold">บาร์โค้ดครุภัณฑ์</span>
           </div>
         )}
-      </div>
-
-      {/* Footer ป้ายครุภัณฑ์ */}
-      <div className={`text-[8.5px] text-gray-600 ${isCompact ? 'pt-0.5' : 'pt-1'} border-t border-dashed border-gray-300 flex justify-between items-center`}>
-        <span className="truncate max-w-[90px]">ม.อ. ป้ายครุภัณฑ์</span>
-        <span className="text-[7.5px] font-bold text-red-700 tracking-tighter">ห้ามแกะหรือทำลายป้าย</span>
-        <span>พิมพ์: {new Date().toLocaleDateString('th-TH')}</span>
       </div>
     </div>
   );
@@ -2700,9 +2710,10 @@ function TransferPage({ equipments, logs = [], departmentsData = [], locationsDa
 
   const openTransferModal = (eq) => {
     const currentDept = getAssetDepartment(eq);
+    const otherDepts = departments.filter(d => d !== currentDept);
     setTransferModalEq(eq);
     setTransferForm({
-      to_department: currentDept || departments[0],
+      to_department: otherDepts[0] || '',
       to_location: eq.location || '',
       transferred_by: currentUser?.full_name || currentUser?.username || 'ผู้ดูแลระบบ',
       note: ''
@@ -2712,6 +2723,11 @@ function TransferPage({ equipments, logs = [], departmentsData = [], locationsDa
   const handleSubmitTransfer = async (e) => {
     e.preventDefault();
     if (!transferModalEq) return;
+    const currentDept = getAssetDepartment(transferModalEq);
+    if (!transferForm.to_department || transferForm.to_department === currentDept) {
+      alert('การโอนย้ายครุภัณฑ์ต้องเป็นการย้ายข้ามหน่วยงานเท่านั้น ไม่สามารถโอนย้ายภายในหน่วยงานเดิมได้');
+      return;
+    }
     try {
       await axios.post('http://localhost:5000/api/transfers', {
         equipment_id: transferModalEq.id,
@@ -2724,7 +2740,7 @@ function TransferPage({ equipments, logs = [], departmentsData = [], locationsDa
       await fetchAllData();
       await fetchTransfers();
     } catch (err) {
-      alert('เกิดข้อผิดพลาดในการโอนย้ายครุภัณฑ์');
+      alert(err.response?.data?.error || 'เกิดข้อผิดพลาดในการโอนย้ายครุภัณฑ์');
     }
   };
 
@@ -2814,8 +2830,8 @@ function TransferPage({ equipments, logs = [], departmentsData = [], locationsDa
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-xl font-extrabold text-[#002D62] tracking-tight">โอนย้ายครุภัณฑ์ / ยืม-คืน</h1>
-          <p className="text-xs text-slate-500 mt-0.5">จัดการโอนย้ายหน่วยงาน/สถานที่ติดตั้ง และบันทึกการยืม-คืนครุภัณฑ์</p>
+          <h1 className="text-xl font-extrabold text-[#002D62] tracking-tight">โอนย้ายครุภัณฑ์ข้ามหน่วยงาน / ยืม-คืน</h1>
+          <p className="text-xs text-slate-500 mt-0.5">จัดการโอนย้ายครุภัณฑ์ข้ามหน่วยงานรับผิดชอบ (ไม่สามารถโอนย้ายภายในหน่วยงานเดียวกันได้) และบันทึกการยืม-คืน</p>
         </div>
       </div>
 
@@ -3235,12 +3251,22 @@ function TransferPage({ equipments, logs = [], departmentsData = [], locationsDa
                   </div>
                 )}
                 <select
+                  required
                   value={transferForm.to_department}
                   onChange={e => setTransferForm({ ...transferForm, to_department: e.target.value })}
                   className="w-full border border-slate-300 rounded-xl p-2.5 outline-none focus:ring-2 focus:ring-[#005691] bg-white font-semibold text-slate-800"
                 >
-                  {allDepts.map(d => <option key={d} value={d}>{d}</option>)}
+                  {allDepts.filter(d => d !== getAssetDepartment(transferModalEq)).length === 0 ? (
+                    <option value="">-- ไม่มีหน่วยงานอื่น กรุณาเพิ่มหน่วยงานใหม่ก่อน --</option>
+                  ) : (
+                    allDepts
+                      .filter(d => d !== getAssetDepartment(transferModalEq))
+                      .map(d => <option key={d} value={d}>{d}</option>)
+                  )}
                 </select>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  * ระบบแสดงเฉพาะหน่วยงานอื่นเพื่อการโอนย้ายข้ามหน่วยงาน (ไม่สามารถเลือกหน่วยงานเดิมได้)
+                </p>
               </div>
 
               {/* สถานที่ติดตั้งใหม่ */}
@@ -5630,7 +5656,6 @@ function DisposalPage({ equipments = [], disposals = [], fetchAllData, currentUs
                     <option value="ขายทอดตลาด">💰 ขายทอดตลาด</option>
                     <option value="โอนให้หน่วยงานอื่น">🏢 โอนให้หน่วยงานภายนอก</option>
                     <option value="บริจาค">🎁 บริจาคเพื่อสาธารณประโยชน์</option>
-                    <option value="ทำลาย/แปรสภาพ">🔨 ทำลายตามระเบียบพัสดุ</option>
                   </select>
                 </div>
                 <div>
@@ -7578,7 +7603,6 @@ function AssetTagsPage({ equipments, onOpenSingleTag, onOpenBatchPrint }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
   const [tagSize, setTagSize] = useState('standard');
-  const [orgName, setOrgName] = useState('มหาวิทยาลัยสงขลานครินทร์ (PSU)');
 
   const filtered = equipments.filter(eq => 
     eq.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
@@ -7592,20 +7616,19 @@ function AssetTagsPage({ equipments, onOpenSingleTag, onOpenBatchPrint }) {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-[#002D62] font-heading">🏷️ ศูนย์ป้ายรหัส QR Code และบาร์โค้ด</h1>
-          <p className="text-xs text-slate-500 mt-1">พิมพ์ป้ายสติกเกอร์ติดครุภัณฑ์ ทั้งแบบรายชิ้น และพิมพ์รวมหลายดวงบนแผ่น A4</p>
         </div>
         <div className="flex gap-2">
           {selectedIds.length > 0 && (
             <button 
-              onClick={() => onOpenBatchPrint(selectedEquipments, tagSize, orgName)}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow transition"
+              onClick={() => onOpenBatchPrint(selectedEquipments, tagSize)}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow transition cursor-pointer"
             >
               🖨️ พิมพ์ป้ายที่เลือก ({selectedIds.length})
             </button>
           )}
           <button 
-            onClick={() => onOpenBatchPrint(filtered, tagSize, orgName)}
-            className="bg-[#005691] hover:bg-[#003B71] text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow transition"
+            onClick={() => onOpenBatchPrint(filtered, tagSize)}
+            className="bg-[#005691] hover:bg-[#003B71] text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow transition cursor-pointer"
           >
             🖨️ พิมพ์ป้ายทั้งหมด ({filtered.length})
           </button>
@@ -7613,7 +7636,7 @@ function AssetTagsPage({ equipments, onOpenSingleTag, onOpenBatchPrint }) {
       </div>
 
       {/* Toolbar */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
         <div>
           <label className="block text-slate-500 font-semibold mb-1">ค้นหาครุภัณฑ์</label>
           <input 
@@ -7623,20 +7646,13 @@ function AssetTagsPage({ equipments, onOpenSingleTag, onOpenBatchPrint }) {
           />
         </div>
         <div>
-          <label className="block text-slate-500 font-semibold mb-1">ชื่อสถาบันบนป้าย</label>
-          <input 
-            type="text" value={orgName} onChange={e => setOrgName(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs outline-none focus:ring-2 focus:ring-[#005691]"
-          />
-        </div>
-        <div>
           <label className="block text-slate-500 font-semibold mb-1">ขนาดป้ายสำหรับพิมพ์</label>
           <select 
             value={tagSize} onChange={e => setTagSize(e.target.value)}
             className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs outline-none cursor-pointer"
           >
-            <option value="standard">ขนาดมาตรฐาน (92 x 55 มม.)</option>
-            <option value="compact">ขนาดกะทัดรัด (75 x 45 มม.)</option>
+            <option value="standard">ขนาด 5.4 × 4.3 ซม. (54 × 43 มม.)</option>
+            <option value="compact">ขนาดกะทัดรัด 4.8 × 3.8 ซม. (48 × 38 มม.)</option>
           </select>
         </div>
       </div>
@@ -7646,12 +7662,12 @@ function AssetTagsPage({ equipments, onOpenSingleTag, onOpenBatchPrint }) {
         {filtered.map(eq => (
           <div key={eq.id} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-col justify-between">
             <div className="py-2 flex justify-center">
-              <AssetTag equipment={eq} orgName={orgName} size={tagSize} />
+              <AssetTag equipment={eq} size={tagSize} />
             </div>
             <div className="pt-3 border-t border-slate-100 flex gap-2">
               <button 
                 onClick={() => onOpenSingleTag(eq)}
-                className="flex-1 bg-sky-50 hover:bg-sky-100 text-[#005691] font-bold text-xs py-2 rounded-xl border border-sky-200 transition"
+                className="flex-1 bg-sky-50 hover:bg-sky-100 text-[#005691] font-bold text-xs py-2 rounded-xl border border-sky-200 transition cursor-pointer"
               >
                 🖨️ สั่งพิมพ์ป้ายนี้
               </button>
@@ -8719,10 +8735,10 @@ function UserManagement({ currentUser, equipments = [] }) {
 // =========================================================================
 function SingleTagModal({ equipment, onClose }) {
   const [size, setSize] = useState('standard');
-  const [orgName, setOrgName] = useState('มหาวิทยาลัยสงขลานครินทร์ (PSU)');
 
   if (!equipment) return null;
-  const assetCode = getAssetCode(equipment);
+  const tagWidth = size === 'compact' ? '48mm' : '54mm';
+  const tagHeight = size === 'compact' ? '38mm' : '43mm';
 
   return (
     <div className="single-tag-overlay fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-50">
@@ -8730,7 +8746,7 @@ function SingleTagModal({ equipment, onClose }) {
         @media print {
           @page {
             size: auto;
-            margin: 10mm;
+            margin: 8mm;
           }
           .single-tag-overlay, .single-tag-card, .single-tag-content {
             position: static !important;
@@ -8750,9 +8766,13 @@ function SingleTagModal({ equipment, onClose }) {
           #printable-single-tag {
             position: static !important;
             transform: none !important;
-            width: 92mm !important;
-            border: 2px solid #002D62 !important;
-            padding: 12px !important;
+            width: ${tagWidth} !important;
+            min-width: ${tagWidth} !important;
+            max-width: ${tagWidth} !important;
+            height: ${tagHeight} !important;
+            min-height: ${tagHeight} !important;
+            border: 1.5px solid #002D62 !important;
+            padding: 2mm !important;
             background: #ffffff !important;
             page-break-inside: avoid !important;
             break-inside: avoid !important;
@@ -8765,37 +8785,35 @@ function SingleTagModal({ equipment, onClose }) {
       `}</style>
       <div className="single-tag-card bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden border border-slate-200">
         <div className="bg-[#071d36] text-white p-4 flex justify-between items-center no-print">
-          <h3 className="font-bold text-sm">🏷️ ป้ายทะเบียนครุภัณฑ์ ม.อ.</h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-white font-bold">✕</button>
+          <div className="flex items-center gap-2">
+            <h3 className="font-bold text-sm">🏷️ ป้ายครุภัณฑ์ (5.4 × 4.3 ซม.)</h3>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
         </div>
-        <div className="single-tag-content p-6 bg-slate-100 flex flex-col items-center">
-          <AssetTag id="printable-single-tag" equipment={equipment} orgName={orgName} size={size} />
+        <div className="single-tag-content p-6 bg-slate-100 flex flex-col items-center gap-3">
+          <AssetTag id="printable-single-tag" equipment={equipment} size={size} />
+          <span className="text-[11px] text-slate-500 no-print">ขนาดจริงเมื่อพิมพ์: {size === 'compact' ? '4.8 × 3.8 ซม.' : '5.4 × 4.3 ซม.'}</span>
         </div>
         <div className="p-4 bg-white border-t border-slate-200 flex gap-2 no-print">
-          <button onClick={() => window.print()} className="flex-1 bg-[#005691] hover:bg-[#003B71] text-white font-bold py-2.5 rounded-xl text-xs">
+          <button onClick={() => window.print()} className="flex-1 bg-[#005691] hover:bg-[#003B71] text-white font-bold py-2.5 rounded-xl text-xs cursor-pointer">
             🖨️ สั่งพิมพ์ป้ายนี้ออกเครื่องพิมพ์
           </button>
-          <button onClick={onClose} className="px-5 py-2.5 bg-slate-100 text-slate-700 font-semibold rounded-xl text-xs">ปิด</button>
+          <button onClick={onClose} className="px-5 py-2.5 bg-slate-100 text-slate-700 font-semibold rounded-xl text-xs cursor-pointer">ปิด</button>
         </div>
       </div>
     </div>
   );
 }
 
-function BatchPrintModal({ equipments, defaultSize = "standard", defaultOrg = "มหาวิทยาลัยสงขลานครินทร์ (PSU)", onClose }) {
-  // Preset รูปแบบการจัดหน้ากระดาษ A4 ให้เต็มหน้า
-  // 'a4-portrait-8' : A4 แนวตั้ง (8 ป้าย/แผ่น: 2x4 เต็มหน้า A4 สวยงามพอดี ไม่เหลือพื้นที่ว่าง)
-  // 'a4-portrait-10': A4 แนวตั้ง (10 ป้าย/แผ่น: 2x5 ขนาดสติกเกอร์สำเร็จรูป)
-  // 'a4-landscape-9': A4 แนวนอน (9 ป้าย/แผ่น: 3x3 เต็มหน้า A4 ทั้งกว้างและยาว)
-  // 'a4-landscape-6': A4 แนวนอน (6 ป้าย/แผ่น: 3x2 ป้ายใหญ่)
-  const [layoutPreset, setLayoutPreset] = useState('a4-portrait-8');
-  const [orgName, setOrgName] = useState(defaultOrg);
+function BatchPrintModal({ equipments, defaultSize = "standard", onClose }) {
+  const [layoutPreset, setLayoutPreset] = useState('a4-portrait-15');
 
   const isLandscape = layoutPreset.startsWith('a4-landscape');
-  const isCompact = layoutPreset === 'a4-portrait-10' || layoutPreset === 'a4-landscape-9';
-  const cols = isLandscape ? 3 : 2;
-  const tagsPerPage = layoutPreset === 'a4-portrait-8' ? 8 : layoutPreset === 'a4-portrait-10' ? 10 : layoutPreset === 'a4-landscape-9' ? 9 : 6;
+  const cols = layoutPreset === 'a4-landscape-12' ? 4 : layoutPreset === 'a4-portrait-10' ? 2 : 3;
+  const tagsPerPage = layoutPreset === 'a4-portrait-15' ? 15 : layoutPreset === 'a4-portrait-10' ? 10 : layoutPreset === 'a4-landscape-12' ? 12 : 9;
   const estimatedPages = Math.ceil(equipments.length / tagsPerPage);
+  const tagW = defaultSize === 'compact' ? '48mm' : '54mm';
+  const tagH = defaultSize === 'compact' ? '38mm' : '43mm';
 
   return (
     <div className="batch-print-overlay fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 z-50">
@@ -8803,7 +8821,7 @@ function BatchPrintModal({ equipments, defaultSize = "standard", defaultOrg = "�
         @media print {
           @page {
             size: ${isLandscape ? 'A4 landscape' : 'A4 portrait'};
-            margin: ${isLandscape ? '6mm 6mm' : '7mm 6mm'};
+            margin: 8mm 6mm;
           }
           .batch-print-overlay, .batch-print-card, .batch-print-content {
             position: static !important;
@@ -8823,9 +8841,10 @@ function BatchPrintModal({ equipments, defaultSize = "standard", defaultOrg = "�
           #printable-batch-area {
             position: static !important;
             display: grid !important;
-            grid-template-columns: repeat(${cols}, 1fr) !important;
-            column-gap: ${isLandscape ? '4mm' : '5mm'} !important;
-            row-gap: ${isCompact ? '3.5mm' : '4.5mm'} !important;
+            grid-template-columns: repeat(${cols}, auto) !important;
+            justify-content: center !important;
+            column-gap: 5mm !important;
+            row-gap: 4mm !important;
             width: 100% !important;
             margin: 0 !important;
             padding: 0 !important;
@@ -8841,19 +8860,21 @@ function BatchPrintModal({ equipments, defaultSize = "standard", defaultOrg = "�
             margin: 0 !important;
             padding: 0 !important;
             box-sizing: border-box !important;
-            height: auto !important;
-            width: 100% !important;
           }
           .asset-tag-card {
             page-break-inside: avoid !important;
             break-inside: avoid !important;
             break-inside: avoid-page !important;
             box-shadow: none !important;
-            border: 2px solid #002D62 !important;
+            border: 1.5px solid #002D62 !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
             background-color: #ffffff !important;
-            width: 100% !important;
+            width: ${tagW} !important;
+            min-width: ${tagW} !important;
+            max-width: ${tagW} !important;
+            height: ${tagH} !important;
+            min-height: ${tagH} !important;
           }
           .no-print { display: none !important; }
         }
@@ -8864,74 +8885,64 @@ function BatchPrintModal({ equipments, defaultSize = "standard", defaultOrg = "�
           <div>
             <div className="flex items-center gap-2">
               <span className="text-lg">🖨️</span>
-              <h3 className="font-bold text-sm">พิมพ์ป้ายครุภัณฑ์แบบแผ่น A4 ({equipments.length} ป้าย)</h3>
+              <h3 className="font-bold text-sm">พิมพ์ป้ายครุภัณฑ์ขนาด 5.4 × 4.3 ซม. ({equipments.length} ป้าย)</h3>
               <span className="bg-[#005691] text-sky-200 text-[11px] font-bold px-2 py-0.5 rounded-full">
                 ประมาณ {estimatedPages} แผ่น A4
               </span>
             </div>
-            <p className="text-[11px] text-slate-300 mt-0.5">จัดหน้ากระดาษ A4 ให้เต็มแผ่นอัตโนมัติ สแกนได้คมชัดทั้ง QR และ Barcode</p>
+            <p className="text-[11px] text-slate-300 mt-0.5">จัดหน้ากระดาษ A4 ตามขนาดสติกเกอร์มาตรฐาน 5.4 × 4.3 ซม. สแกนคมชัดทั้ง QR และ Barcode</p>
           </div>
-          <button onClick={onClose} className="self-end md:self-auto text-slate-400 hover:text-white font-bold text-lg px-2">✕</button>
+          <button onClick={onClose} className="self-end md:self-auto text-slate-400 hover:text-white font-bold text-lg px-2 cursor-pointer">✕</button>
         </div>
 
-        {/* Toolbar ปรับ Preset การจัดหน้า A4 ให้เต็มหน้า */}
+        {/* Toolbar ปรับ Preset การจัดหน้า A4 */}
         <div className="bg-slate-50 border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs no-print">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-slate-600 font-bold">📄 รูปแบบเต็มหน้า A4:</span>
+            <span className="text-slate-600 font-bold">📄 รูปแบบบนกระดาษ A4:</span>
             <button
-              onClick={() => setLayoutPreset('a4-portrait-8')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 ${
-                layoutPreset === 'a4-portrait-8'
+              onClick={() => setLayoutPreset('a4-portrait-15')}
+              className={`px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                layoutPreset === 'a4-portrait-15'
                   ? 'bg-[#002D62] text-white shadow-xs'
                   : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              <span>📄 A4 แนวตั้ง (8 ป้าย/แผ่น)</span>
-              <span className="text-[10px] opacity-80 font-normal">2x4 เต็มหน้า</span>
+              <span>📄 A4 แนวตั้ง (15 ป้าย/แผ่น)</span>
+              <span className="text-[10px] opacity-80 font-normal">3×5 พอดี 5.4×4.3</span>
             </button>
             <button
               onClick={() => setLayoutPreset('a4-portrait-10')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer ${
                 layoutPreset === 'a4-portrait-10'
                   ? 'bg-[#002D62] text-white shadow-xs'
                   : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
               }`}
             >
               <span>📄 A4 แนวตั้ง (10 ป้าย/แผ่น)</span>
-              <span className="text-[10px] opacity-80 font-normal">2x5 สติกเกอร์</span>
+              <span className="text-[10px] opacity-80 font-normal">2×5 เว้นขอบตัดง่าย</span>
+            </button>
+            <button
+              onClick={() => setLayoutPreset('a4-landscape-12')}
+              className={`px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                layoutPreset === 'a4-landscape-12'
+                  ? 'bg-[#002D62] text-white shadow-xs'
+                  : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <span>📄 A4 แนวนอน (12 ป้าย/แผ่น)</span>
+              <span className="text-[10px] opacity-80 font-normal">4×3 เต็มหน้า</span>
             </button>
             <button
               onClick={() => setLayoutPreset('a4-landscape-9')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer ${
                 layoutPreset === 'a4-landscape-9'
                   ? 'bg-[#002D62] text-white shadow-xs'
                   : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
               }`}
             >
               <span>📄 A4 แนวนอน (9 ป้าย/แผ่น)</span>
-              <span className="text-[10px] opacity-80 font-normal">3x3 เต็มหน้า</span>
+              <span className="text-[10px] opacity-80 font-normal">3×3</span>
             </button>
-            <button
-              onClick={() => setLayoutPreset('a4-landscape-6')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 ${
-                layoutPreset === 'a4-landscape-6'
-                  ? 'bg-[#002D62] text-white shadow-xs'
-                  : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              <span>📄 A4 แนวนอน (6 ป้าย/แผ่น)</span>
-              <span className="text-[10px] opacity-80 font-normal">3x2 ป้ายใหญ่</span>
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="text-slate-500 font-semibold text-[11px]">สถาบัน:</span>
-            <input 
-              type="text" 
-              value={orgName} 
-              onChange={e => setOrgName(e.target.value)}
-              className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs w-48 outline-none focus:ring-1 focus:ring-[#005691]"
-            />
           </div>
         </div>
 
@@ -8939,13 +8950,14 @@ function BatchPrintModal({ equipments, defaultSize = "standard", defaultOrg = "�
         <div className="batch-print-content p-6 overflow-y-auto flex-1 bg-slate-100">
           <div 
             id="printable-batch-area" 
-            className={`grid gap-4 ${
+            className={`grid gap-4 justify-center ${
+              cols === 4 ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4' :
               cols === 3 ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3' : 'grid-cols-1 md:grid-cols-2'
             }`}
           >
             {equipments.map(eq => (
               <div key={eq.id} className="batch-tag-item flex justify-center">
-                <AssetTag equipment={eq} orgName={orgName} size={isCompact ? 'compact' : 'standard'} />
+                <AssetTag equipment={eq} size={defaultSize} />
               </div>
             ))}
           </div>
@@ -9429,12 +9441,12 @@ function App() {
     setCurrentUser(null);
   };
 
-  const handleOpenBatchPrint = (items, defaultSize = "standard", defaultOrg = "มหาวิทยาลัยสงขลานครินทร์ (PSU)") => {
+  const handleOpenBatchPrint = (items, defaultSize = "standard") => {
     if (!items || items.length === 0) {
       alert('กรุณาเลือกครุภัณฑ์ที่ต้องการพิมพ์อย่างน้อย 1 รายการ');
       return;
     }
-    setBatchPrintData({ items, size: defaultSize, org: defaultOrg });
+    setBatchPrintData({ items, size: defaultSize });
   };
 
   if (!currentUser) {
@@ -9513,7 +9525,7 @@ function App() {
 
           {/* Batch Print Modal */}
           {batchPrintData && (
-            <BatchPrintModal equipments={batchPrintData.items} defaultSize={batchPrintData.size} defaultOrg={batchPrintData.org} onClose={() => setBatchPrintData(null)} />
+            <BatchPrintModal equipments={batchPrintData.items} defaultSize={batchPrintData.size} onClose={() => setBatchPrintData(null)} />
           )}
 
           {/* Import Excel / CSV Modal */}

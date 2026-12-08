@@ -274,6 +274,31 @@ try {
             ORDER BY l.modified_at ASC
           `);
         }
+        // ซิงค์ข้อมูลวันจำหน่าย / เลขที่เอกสาร / หมายเหตุตัดจำหน่ายจาก disposal_logs เข้ากับ equipments
+        await pool.query(`
+          UPDATE equipments e
+          SET
+            disposal_date = CASE
+              WHEN COALESCE(e.disposal_date, '') = '' AND d.disposal_status = 'จำหน่ายแล้ว'
+                THEN TO_CHAR((COALESCE(d.approved_at, d.requested_at) + INTERVAL '7 hours'), 'YYYY-MM-DD')
+              ELSE e.disposal_date
+            END,
+            disposal_doc_no = CASE
+              WHEN COALESCE(e.disposal_doc_no, '') = '' THEN COALESCE(d.doc_no, '')
+              ELSE e.disposal_doc_no
+            END,
+            disposal_note = CASE
+              WHEN COALESCE(e.disposal_note, '') = '' THEN TRIM(BOTH ' :' FROM CONCAT(COALESCE(d.disposal_method, ''), CASE WHEN NULLIF(TRIM(COALESCE(d.reason, '')), '') IS NOT NULL THEN ': ' || TRIM(d.reason) ELSE '' END))
+              ELSE e.disposal_note
+            END
+          FROM (
+            SELECT DISTINCT ON (equipment_id) *
+            FROM disposal_logs
+            ORDER BY equipment_id, id DESC
+          ) d
+          WHERE e.id = d.equipment_id
+            AND (COALESCE(e.disposal_date, '') = '' OR COALESCE(e.disposal_doc_no, '') = '' OR COALESCE(e.disposal_note, '') = '')
+        `).catch(e => console.warn('Sync disposals warning:', e.message));
       } catch (tableErr) {
         console.warn('⚠️ Could not ensure schema tables:', tableErr.message);
       }
@@ -696,6 +721,30 @@ app.put('/api/equipments/:id', async (req, res) => {
         ]
       );
 
+      // ซิงค์ข้อมูลการตัดจำหน่ายไปยัง disposal_logs เมื่อแก้ไขจากหน้ารายละเอียด/ทะเบียน
+      if (status === 'จำหน่ายแล้ว' || status === 'รอจำหน่าย') {
+        const existingDisp = await pool.query('SELECT id FROM disposal_logs WHERE equipment_id = $1 ORDER BY id DESC LIMIT 1', [id]);
+        const noteText = String(disposal_note ?? prevEq.disposal_note ?? '').trim();
+        const docText = String(disposal_doc_no ?? prevEq.disposal_doc_no ?? '').trim();
+        if (existingDisp.rows.length > 0) {
+          await pool.query(
+            `UPDATE disposal_logs SET
+              disposal_status = $1,
+              doc_no = CASE WHEN $2 <> '' THEN $2 ELSE doc_no END,
+              reason = CASE WHEN $3 <> '' THEN $3 ELSE reason END,
+              approved_at = CASE WHEN $1 = 'จำหน่ายแล้ว' THEN COALESCE(approved_at, CURRENT_TIMESTAMP) ELSE approved_at END
+             WHERE id = $4`,
+            [status, docText, noteText, existingDisp.rows[0].id]
+          ).catch(() => {});
+        } else {
+          await pool.query(
+            `INSERT INTO disposal_logs (equipment_id, disposal_method, reason, committee, sale_price, doc_no, disposal_status, approved_at)
+             VALUES ($1, 'ขายทอดตลาด', $2, $3, 0, $4, $5, $6)`,
+            [id, noteText || 'บันทึกจากหน้าทะเบียนคุมครุภัณฑ์', modifier, docText, status, status === 'จำหน่ายแล้ว' ? new Date() : null]
+          ).catch(() => {});
+        }
+      }
+
       // บันทึกลง Audit Trail table
       await pool.query(
         `INSERT INTO equipment_edit_logs (equipment_id, action, modified_by, modified_at, changes, details)
@@ -1075,7 +1124,10 @@ app.post('/api/transfers', async (req, res) => {
       const eq = eqRes.rows[0] || {};
       const from_department = eq.department || '-';
       const from_location = eq.location || '-';
-      const finalDept = to_department || from_department;
+      const finalDept = String(to_department || '').trim();
+      if (!finalDept || finalDept === String(from_department).trim()) {
+        return res.status(400).json({ error: 'การโอนย้ายครุภัณฑ์ต้องเป็นการย้ายข้ามหน่วยงานเท่านั้น ไม่สามารถโอนย้ายภายในหน่วยงานเดิมได้' });
+      }
       const finalLoc = to_location !== undefined && to_location !== '' ? to_location : from_location;
 
       await pool.query(
@@ -1606,6 +1658,11 @@ app.get('/api/disposals', async (req, res) => {
 app.post('/api/disposals', async (req, res) => {
   const { equipment_id, disposal_method, reason, committee, sale_price, doc_no, disposal_status } = req.body;
   const statusVal = disposal_status || 'รอจำหน่าย';
+  const methodVal = disposal_method || 'ขายทอดตลาด';
+  const reasonText = String(reason || '').trim();
+  const docNoVal = String(doc_no || '').trim();
+  const disposalDateVal = statusVal === 'จำหน่ายแล้ว' ? new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' }) : '';
+  const disposalNoteVal = [methodVal, reasonText].filter(Boolean).join(': ');
   if (usePostgres) {
     try {
       const result = await pool.query(
@@ -1613,20 +1670,30 @@ app.post('/api/disposals', async (req, res) => {
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
         [
           equipment_id,
-          disposal_method || 'ขายทอดตลาด',
-          reason || '',
+          methodVal,
+          reasonText,
           committee || 'ผู้ดูแลระบบ',
           parseFloat(sale_price) || 0,
-          doc_no || '',
+          docNoVal,
           statusVal,
           statusVal === 'จำหน่ายแล้ว' ? new Date() : null
         ]
       );
-      await pool.query('UPDATE equipments SET status = $1, updated_at = CURRENT_TIMESTAMP, updated_by = $3 WHERE id = $2', [statusVal, equipment_id, committee || 'ผู้ดูแลระบบ']);
+      await pool.query(
+        `UPDATE equipments
+         SET status = $1,
+             disposal_date = CASE WHEN $4 <> '' THEN $4 ELSE disposal_date END,
+             disposal_doc_no = CASE WHEN $5 <> '' THEN $5 ELSE disposal_doc_no END,
+             disposal_note = CASE WHEN $6 <> '' THEN $6 ELSE disposal_note END,
+             updated_at = CURRENT_TIMESTAMP,
+             updated_by = $3
+         WHERE id = $2`,
+        [statusVal, equipment_id, committee || 'ผู้ดูแลระบบ', disposalDateVal, docNoVal, disposalNoteVal]
+      );
       await pool.query(
         `INSERT INTO equipment_edit_logs (equipment_id, action, modified_by, modified_at, changes)
          VALUES ($1, 'จำหน่ายครุภัณฑ์', $2, NOW(), $3)`,
-        [equipment_id, committee || 'ผู้ดูแลระบบ', `สถานะ: ${statusVal} (${disposal_method || 'ขายทอดตลาด'})`]
+        [equipment_id, committee || 'ผู้ดูแลระบบ', `สถานะ: ${statusVal} (${methodVal})`]
       ).catch(() => {});
       const eqInfo = (await pool.query('SELECT code, name FROM equipments WHERE id = $1', [equipment_id])).rows[0] || {};
       await logSystemEvent(req, {
@@ -1635,7 +1702,7 @@ app.post('/api/disposals', async (req, res) => {
         actorName: committee || '',
         targetCode: eqInfo.code || `#${equipment_id}`,
         targetName: eqInfo.name || 'ครุภัณฑ์ในระบบ',
-        details: `สถานะ: ${statusVal} • วิธี: ${disposal_method || 'ขายทอดตลาด'}${doc_no ? ' • เลขที่เอกสาร ' + doc_no : ''}`
+        details: `สถานะ: ${statusVal} • วิธี: ${methodVal}${docNoVal ? ' • เลขที่เอกสาร ' + docNoVal : ''}`
       });
       return res.json(result.rows[0]);
     } catch (err) {
@@ -1644,7 +1711,12 @@ app.post('/api/disposals', async (req, res) => {
     }
   }
   const eq = memoryDb.equipments.find(e => e.id == equipment_id);
-  if (eq) eq.status = statusVal;
+  if (eq) {
+    eq.status = statusVal;
+    if (disposalDateVal) eq.disposal_date = disposalDateVal;
+    if (docNoVal) eq.disposal_doc_no = docNoVal;
+    if (disposalNoteVal) eq.disposal_note = disposalNoteVal;
+  }
   const newDisp = {
     id: (memoryDb.disposals.length > 0 ? Math.max(...memoryDb.disposals.map(d => d.id)) + 1 : 1),
     equipment_id,
@@ -1664,6 +1736,7 @@ app.post('/api/disposals', async (req, res) => {
 
 app.put('/api/disposals/:id/approve', async (req, res) => {
   const { id } = req.params;
+  const approvedDateStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
   if (usePostgres) {
     try {
       const dispRes = await pool.query(
@@ -1672,7 +1745,17 @@ app.put('/api/disposals/:id/approve', async (req, res) => {
       );
       const disp = dispRes.rows[0];
       if (disp) {
-        await pool.query("UPDATE equipments SET status = 'จำหน่ายแล้ว' WHERE id = $1", [disp.equipment_id]);
+        const dispNote = [disp.disposal_method, disp.reason ? String(disp.reason).trim() : ''].filter(Boolean).join(': ');
+        await pool.query(
+          `UPDATE equipments
+           SET status = 'จำหน่ายแล้ว',
+               disposal_date = COALESCE(NULLIF(disposal_date, ''), $2),
+               disposal_doc_no = COALESCE(NULLIF($3, ''), disposal_doc_no),
+               disposal_note = COALESCE(NULLIF($4, ''), disposal_note),
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1`,
+          [disp.equipment_id, approvedDateStr, disp.doc_no || '', dispNote]
+        );
         const eqInfo = (await pool.query('SELECT code, name FROM equipments WHERE id = $1', [disp.equipment_id])).rows[0] || {};
         await logSystemEvent(req, {
           category: 'disposal',
@@ -1692,7 +1775,13 @@ app.put('/api/disposals/:id/approve', async (req, res) => {
     disp.disposal_status = 'จำหน่ายแล้ว';
     disp.approved_at = new Date().toISOString();
     const eq = memoryDb.equipments.find(e => e.id == disp.equipment_id);
-    if (eq) eq.status = 'จำหน่ายแล้ว';
+    if (eq) {
+      eq.status = 'จำหน่ายแล้ว';
+      if (!eq.disposal_date) eq.disposal_date = approvedDateStr;
+      if (disp.doc_no && !eq.disposal_doc_no) eq.disposal_doc_no = disp.doc_no;
+      const dispNote = [disp.disposal_method, disp.reason ? String(disp.reason).trim() : ''].filter(Boolean).join(': ');
+      if (dispNote && !eq.disposal_note) eq.disposal_note = dispNote;
+    }
   }
   res.json(disp);
 });
